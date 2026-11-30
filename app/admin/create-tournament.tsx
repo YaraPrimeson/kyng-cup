@@ -12,7 +12,7 @@ export default function CreateTournament({ userId, onCreated, onClose }: { userI
   const [step, setStep] = useState(initial.step ?? 0);
   const [name, setName] = useState(initial.name);
   const [slug, setSlug] = useState(initial.slug);
-  const [slugEdited, setSlugEdited] = useState(initial.slugEdited);
+  const [slugEdited] = useState(initial.slugEdited);
   const [fallbackSlug] = useState(initial.fallbackSlug);
   const [location, setLocation] = useState(initial.location);
   const [date, setDate] = useState(initial.date);
@@ -93,10 +93,6 @@ export default function CreateTournament({ userId, onCreated, onClose }: { userI
             {isSportVisible("tennis") && <option value="tennis">{t("Tennis")}</option>}
           </select></label>
         </div>
-        <details className="setup-step"><summary>{t("Additional settings")}</summary>
-          <label className="admin-field"><span>{t("Tournament address")}</span><input value={slug} placeholder={tournamentSlug(name) || fallbackSlug}
-            onChange={event => { setSlugEdited(true); setSlug(event.target.value.toLowerCase()); }} /></label>
-        </details>
       </>}
       {step === 1 && <section className="setup-step"><h3>{t("Pairs")}</h3><p>{t("One pair per line. You can paste two or three columns from a spreadsheet.")}</p>
         <label className="admin-field"><span>{t("Pair list")}</span><textarea value={list} onChange={(event) => setList(event.target.value)} rows={4} placeholder={"Alex Novak / Daniel Meyer\nMaria Keller / Anna Stein"} /></label>

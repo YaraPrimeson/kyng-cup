@@ -20,7 +20,7 @@ const row = (account, name) => ({ player_id: `player-${account.id}`, auth_user_i
 const client = {
   auth: {
     getUser: async () => authFailure ? { data: { user: null }, error: authFailure } : { data: { user: user ? { ...user } : null }, error: null },
-    signUp: async () => ({ data: { user: { identities: [] }, session: null }, error: signupError }),
+    signUp: async () => ({ data: { user: { identities: globalThis.__signupIdentities ?? [] }, session: null }, error: signupError }),
     signInWithOAuth: async options => { oauthCalls.push(options); return { data: { url: null }, error: null }; },
     onAuthStateChange(callback) { listener = callback; const timer = setTimeout(() => callback("INITIAL_SESSION", user ? { user } : null), 0); return { data: { subscription: { unsubscribe() { clearTimeout(timer); listener = null; } } } }; },
     async signInWithPassword(values) {
@@ -65,7 +65,7 @@ before(async () => {
     builder.onResolve({ filter: /^(?:@\/lib\/supabase|\.\/supabase)$/ }, () => ({ path: "server", namespace: "fixture" }));
     builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: "navigation", namespace: "fixture" }));
     builder.onResolve({ filter: /^\.\.\/public-tournaments$/ }, () => ({ path: "tournaments", namespace: "fixture" }));
-    builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "server" ? 'export const supabase=globalThis.__playerAccountClient; export const SUPABASE_URL="https://supabase.test"; export const SUPABASE_PUBLIC_KEY="public";' : args.path === "navigation" ? 'export const usePathname=()=>"/profile/";' : 'export const usePublicTournaments=()=>({tournaments:[],loading:false,error:false}); export const formatTournamentDate=()=>"";' }));
+    builder.onLoad({ filter: /.*/, namespace: "fixture" }, args => ({ contents: args.path === "server" ? 'export const supabase=globalThis.__playerAccountClient; export const SUPABASE_URL="https://supabase.test"; export const SUPABASE_PUBLIC_KEY="public";' : args.path === "navigation" ? 'export const usePathname=()=>"/profile/";' : 'export const usePublicTournaments=()=>({tournaments:globalThis.__profileTournaments ?? [],loading:false,error:false}); export const formatTournamentDate=()=>"";' }));
   } }] });
   await writeFile(`${temp}/page.mjs`, output.outputFiles[0].contents);
   ({ default: Page, LanguageProvider } = await import(pathToFileURL(`${temp}/page.mjs`).href));
@@ -172,31 +172,22 @@ test("email and password changes reverify the account before updating it", async
   assert.equal(button("Change password").getAttribute("aria-expanded"), "false");
 });
 
-test("sign-out appears only on the profile home, below profile settings", async () => {
+test("sign-out stays beside the language selector in the player header", async () => {
   await mount();
-  const hasLogout = () => [...document.querySelectorAll("button")].some(node => node.textContent === "Sign out of account");
-  const settings = button("Profile settings"), logout = button("Sign out of account");
-  assert.ok(settings.compareDocumentPosition(logout) & window.Node.DOCUMENT_POSITION_FOLLOWING);
-  for (const label of ["History and matches", "My partners", "Achievements", "My cards", "Profile settings"]) {
-    await click(label);
-    assert.equal(hasLogout(), false, `Sign-out hidden on ${label}`);
-    await click("Back");
-    assert.equal(hasLogout(), true);
+  for (const tab of ["My tournaments", "Profile"]) {
+    await click(tab);
+    assert.ok(button("Sign out").closest(".kv-header-actions")?.querySelector(".language-select"));
   }
-  await click("My tournaments");
-  assert.equal(hasLogout(), false, "Sign-out hidden on My Tournaments");
-  await click("Profile");
-  assert.equal(hasLogout(), true);
 });
 
 test("profile omits redundant banners and gives sign-out the secondary danger button style", async () => {
   await mount();
   assert.doesNotMatch(document.body.textContent, /Email verified|Your profile is ready\./);
-  const logout = button("Sign out of account");
+  const logout = button("Sign out");
   assert.ok(logout.classList.contains("kv-secondary"));
   assert.ok(logout.classList.contains("player-sign-out"));
   assert.equal(logout.classList.contains("kv-link"), false);
-  await click("Sign out of account");
+  await click("Sign out");
   assert.match(document.body.textContent, /Create account/);
 });
 
@@ -250,6 +241,21 @@ test("Google profile name can be changed in settings after automatic creation", 
   assert.equal(rows[user.id].display_name, "Имя игрока");
 });
 
+test("new email signup presents confirmation and resend", async () => {
+  user = null;
+  globalThis.__signupIdentities = [{ provider: "email" }];
+  try {
+    await mount();
+    await enter(document.querySelector('input[name="name"]'), "New player");
+    await enter(document.querySelector('input[name="email"]'), "new@example.invalid");
+    await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
+    await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    await settle();
+    assert.match(document.body.textContent, /Verify your email/);
+    assert.match(document.body.textContent, /Try again in [0-9]+ s/);
+  } finally { delete globalThis.__signupIdentities; }
+});
+
 test("an ambiguous email signup keeps a direct Google sign-in path instead of a dead end", async () => {
   user = null; googleAvailable = true;
   await mount();
@@ -258,7 +264,7 @@ test("an ambiguous email signup keeps a direct Google sign-in path instead of a 
   await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
   await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
   await settle();
-  assert.match(document.body.textContent, /Verify your email/);
+  assert.doesNotMatch(document.body.textContent, /Verify your email/);
   assert.match(document.body.textContent, /If.*Google/i);
   assert.doesNotMatch(document.body.textContent, /Этот адрес уже зарегистрирован/);
   await click("Continue with Google");
@@ -273,7 +279,7 @@ test("an explicit existing-account signup error offers the same non-enumerating 
   await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
   await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
   await settle();
-  assert.match(document.body.textContent, /Verify your email/);
+  assert.doesNotMatch(document.body.textContent, /Verify your email/);
   assert.match(document.body.textContent, /If.*Google/i);
   assert.ok(!document.querySelector('[role="alert"]'));
   await click("Continue with Google");
@@ -432,7 +438,7 @@ test("switching accounts clears the first player's personal data immediately", a
   await settle(); assert.match(document.body.textContent, /Второй игрок/); assert.doesNotMatch(document.body.textContent, /Первый игрок/);
 });
 test("sign-out clears the player and reopening uses the server profile", async () => {
-  await mount(); await click("Sign out of account"); assert.match(document.body.textContent, /Create account/); assert.doesNotMatch(document.body.textContent, /Первый игрок|first@example.com/);
+  await mount(); await click("Sign out"); assert.match(document.body.textContent, /Create account/); assert.doesNotMatch(document.body.textContent, /Первый игрок|first@example.com/);
   await unmount(); user = { ...first }; rows[first.id].display_name = "Сохранённое имя"; await mount(); assert.match(document.body.textContent, /Сохранённое имя/);
 });
 
@@ -530,4 +536,13 @@ test("My cards opens the actual results panel and never offers sample PNGs for a
   assert.doesNotMatch(document.body.textContent, /Daniel Horvat|TOP 8|пример результата/);
   await click("Back");
   assert.match(document.body.textContent, /Results to share/);
+});
+
+test("My tournaments opens registration through the last Vienna calendar day", async () => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  globalThis.__profileTournaments = [{ id: "cup", slug: "evening-cup", name: "Evening Cup", sport: "padel", status: "published", registration_status: "open", starts_at: today + "T00:00:00+01:00", ends_at: today + "T00:00:00+01:00" }];
+  try {
+    await mount(); await click("My tournaments");
+    assert.match(document.querySelector(".player-register-link").getAttribute("href"), /tournament=evening-cup&sport=padel/);
+  } finally { delete globalThis.__profileTournaments; }
 });

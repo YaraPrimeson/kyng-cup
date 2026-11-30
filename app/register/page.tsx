@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { visibleSportItems } from "@/lib/sports";
-import { isTestTournament, lastTournamentDay, viennaDate } from "@/lib/tournament-schedule";
+import { acceptsRegistration, viennaDate } from "@/lib/tournament-schedule";
 import { supabase } from "@/lib/supabase";
 import { Language, useLanguage } from "../i18n";
 import SiteFooter from "../site-footer";
@@ -146,10 +146,7 @@ export default function RegisterPage() {
     const result = await supabase.from("tournaments").select("id,slug,name,sport,location,format_description,prize_pool,starts_at,ends_at,status,registration_status").in("status", ["published", "live"]).in("registration_status", ["open", "waitlist"]).order("starts_at", { ascending: true, nullsFirst: false });
     if (result.error) { setLoadError(true); setLoading(false); return; }
     const today = viennaDate(new Date());
-    const available = visibleSportItems((result.data ?? []) as Tournament[]).filter(item => {
-      const lastDay = lastTournamentDay(item);
-      return !isTestTournament(item.slug) && (!lastDay || lastDay >= today);
-    });
+    const available = visibleSportItems((result.data ?? []) as Tournament[]).filter(item => acceptsRegistration(item, today));
     const params = new URLSearchParams(window.location.search);
     const repeat = params.get("repeat") ?? "";
     setRepeatId(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(repeat) ? repeat : "");

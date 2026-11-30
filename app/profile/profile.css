@@ -237,3 +237,14 @@
 .kv-notifications li { display: grid; justify-items: start; gap: .3rem; padding: .75rem 0; border-bottom: 1px solid var(--line, #77685b); }
 .kv-ranking { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 0; }
 .kv-ranking dd { margin: 0; font-weight: 700; }
+
+.player-account .kv-header-actions { display:flex; align-items:center; gap:8px; }
+.player-account .kv-header .player-sign-out { width:auto; min-height:36px; padding:6px 10px; font-size:13px; }
+.kv-account-placeholder { display:grid; gap:8px; }
+.kv-account-placeholder i { display:block; height:58px; border-radius:10px; background:var(--soft); }
+.kv-account-placeholder i:first-child { width:34%; height:30px; margin-bottom:15px; }
+.kv-account-placeholder i:nth-child(2) { width:68%; height:62px; margin-bottom:16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .player-account .kv-body:has(.kv-person), .player-auth { animation:account-appear .16s ease-out; }
+  @keyframes account-appear { from { opacity:.7; } to { opacity:1; } }
+}

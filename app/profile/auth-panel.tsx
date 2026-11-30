@@ -36,6 +36,11 @@ export default function AuthPanel({ basePath }: { basePath: string }) {
       if (mode === "signup") {
         const result = await supabase.auth.signUp({ email: address, password: accountPassword(password), options: { data: { display_name: profileName(name) }, emailRedirectTo: authCallbackUrl(location.origin, location.pathname, "signup") } });
         if (result.error && !["user_already_exists", "email_exists", "identity_already_exists"].includes(result.error.code ?? "")) throw result.error;
+        if (result.error || result.data.user?.identities?.length === 0) {
+          change("signin");
+          setMessage("Можно войти с паролем или восстановить доступ по почте. Если вы входили через Google, пароль можно задать в настройках профиля.");
+          return;
+        }
         setMode("verify"); setPassword(""); setCooldown(60);
         setMessage("Если адрес доступен для регистрации, мы отправили письмо. Если вы уже входили через Google, выберите кнопку выше: повторная регистрация не нужна. Пароль можно задать в настройках профиля.");
       } else if (mode === "signin") {

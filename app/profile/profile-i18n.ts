@@ -8,6 +8,7 @@ export type ProfileLanguage = "en" | "uk" | "de";
 // Profile copy is rendered by React, outside the site's legacy DOM translator.
 // The original strings also identify messages returned by the account helpers.
 const copy: Record<string, readonly [string, string, string]> = {
+  "Можно войти с паролем или восстановить доступ по почте. Если вы входили через Google, пароль можно задать в настройках профиля.": ["Sign in with your password or reset it by email. If you used Google, you can set a password in profile settings.", "Увійдіть з паролем або відновіть доступ поштою. Якщо ви входили через Google, пароль можна задати в налаштуваннях профілю.", "Melden Sie sich mit Ihrem Passwort an oder setzen Sie es per E-Mail zurück. Wenn Sie Google verwendet haben, können Sie in den Profileinstellungen ein Passwort festlegen."],
   "Мой следующий матч": ["My next match", "Мій наступний матч", "Mein nächstes Match"],
   "Матч идёт": ["Match in progress", "Матч триває", "Match läuft"],
   "Соперники": ["Opponents", "Суперники", "Gegner"],

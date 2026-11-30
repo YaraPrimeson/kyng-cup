@@ -25,6 +25,12 @@ export function lastTournamentDay(tournament: ScheduledTournament) {
   return date ? viennaDate(date) : null;
 }
 
+export function acceptsRegistration(tournament: ScheduledTournament & { registration_status: string }, today: string) {
+  const lastDay = lastTournamentDay(tournament);
+  return tournament.status !== "completed" && tournament.registration_status !== "closed"
+    && !isTestTournament(tournament.slug) && (!lastDay || lastDay >= today);
+}
+
 export function bracketTournamentLists<T extends ScheduledTournament>(tournaments: T[], now = new Date()) {
   const today = viennaDate(now);
   const active: T[] = [];

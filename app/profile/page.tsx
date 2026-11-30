@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { accountEmail, accountError, accountPassword, authCallbackUrl, profileName, siteBasePath, type AccountProfile } from "@/lib/player-account";
 import { avatarUrl, createPlayerProfile, suggestedPlayerName, prepareAvatar, saveAccountProfile } from "@/lib/player-account-client";
 import { clearVerification, recentlyVerified, rememberVerification, startGoogle } from "@/lib/player-security";
+import { acceptsRegistration, viennaDate } from "@/lib/tournament-schedule";
 import { formatTournamentDate, usePublicTournaments } from "../public-tournaments";
 import PlayerResults from "./player-results";
 import PlayerPartners from "./player-partners";
@@ -50,7 +51,6 @@ function PlayerAccount({ user, profile, basePath, onSave, reload }: { user: User
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [showEvents, setShowEvents] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -62,8 +62,8 @@ function PlayerAccount({ user, profile, basePath, onSave, reload }: { user: User
   const heading = useRef<HTMLHeadingElement>(null);
   const hasGoogle = user.identities?.some(identity => identity.provider === "google");
   const { tournaments, loading, error: tournamentError } = usePublicTournaments();
-  const [now] = useState(() => Date.now());
-  const available = tournaments.filter(item => item.registration_status !== "closed" && item.starts_at && Date.parse(item.ends_at || item.starts_at) >= now);
+  const today = viennaDate(new Date());
+  const available = tournaments.filter(item => acceptsRegistration(item, today));
   const initials = profile.display_name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase();
 
   useEffect(() => {
@@ -223,13 +223,12 @@ function PlayerAccount({ user, profile, basePath, onSave, reload }: { user: User
         </div>
       </fieldset>
     </>}
-    {view === "mine" && <><MyRegistrations userId={user.id} basePath={basePath} /><section className="kv-empty"><div className="kv-empty-icon"><ProfileIcon name="calendar" /></div><h2>{t("Выберите следующую игру")}</h2><p>{t("Когда вы отправите новую заявку из своего аккаунта, она появится выше. Заявки, отправленные без входа, автоматически не привязываются.")}</p><button className="kv-primary" type="button" onClick={() => setShowEvents(value => !value)}>{showEvents ? t("Скрыть турниры") : t("Посмотреть турниры")}</button></section>{showEvents && <section className="player-event-list kv-section" aria-label={t("Доступные турниры")}><h3>{t("Доступные турниры")}</h3>{loading ? <p role="status">{t("Загружаем турниры…")}</p> : tournamentError ? <p role="alert">{t("Не удалось загрузить турниры. ")}<a href={`${basePath}/upcoming-tournaments/`}>{t("Открыть календарь")}</a></p> : available.length === 0 ? <p className="kv-note">{t("Новая регистрация пока не открыта.")}</p> : available.map(item => <article className="kv-box" key={item.id}><span className="kv-badge">{item.registration_status === "waitlist" ? t("Лист ожидания") : t("Регистрация открыта")}</span><p className="kv-when">{formatTournamentDate(item, language, true)}</p><h2>{item.name}</h2><p className="kv-muted">{item.location || t("Место будет объявлено")}</p><a className="kv-primary player-register-link" href={`${basePath}/register/?tournament=${encodeURIComponent(item.slug)}&sport=${item.sport}`}>{t("Открыть форму заявки")}</a></article>)}</section>}</>}
+    {view === "mine" && <><section className="player-event-list kv-section" aria-label={t("Доступные турниры")}><h3>{t("Доступные турниры")}</h3>{loading ? <p role="status">{t("Загружаем турниры…")}</p> : tournamentError ? <p role="alert">{t("Не удалось загрузить турниры. ")}<a href={`${basePath}/upcoming-tournaments/`}>{t("Открыть календарь")}</a></p> : available.length === 0 ? <p className="kv-note">{t("Новая регистрация пока не открыта.")}</p> : available.map(item => <article className="kv-box" key={item.id}><span className="kv-badge">{item.registration_status === "waitlist" ? t("Лист ожидания") : t("Регистрация открыта")}</span><p className="kv-when">{formatTournamentDate(item, language, true)}</p><h2>{item.name}</h2><p className="kv-muted">{item.location || t("Место будет объявлено")}</p><a className="kv-primary player-register-link" href={`${basePath}/register/?tournament=${encodeURIComponent(item.slug)}&sport=${item.sport}`}>{t("Открыть форму заявки")}</a></article>)}</section><MyRegistrations userId={user.id} basePath={basePath} /></>}
     {(view === "history" || view === "achievements") && <PlayerResults key={view} userId={user.id} mode={view} />}
     {view === "partners" && <PlayerPartners userId={user.id} />}
     {view === "ranking" && <SeasonRanking />}
     {view === "cards" && <PlayerCards userId={user.id} name={profile.display_name} photo={source} />}
     {notice && <p className="kv-message" role="status">{t(notice)}</p>}{error && <p className="kv-message player-error" role="alert">{t(error)}</p>}
-    {view === "profile" && <section className="kv-section"><button type="button" className="kv-secondary player-sign-out" disabled={busy} onClick={() => void action(async () => { const result = await supabase.auth.signOut({ scope: "local" }); if (result.error) throw result.error; clearVerification(); })}>{t("Выйти из аккаунта")}</button></section>}
     <nav className="kv-nav" aria-label={t("Разделы кабинета")}><a href={`${basePath}/`}><ProfileIcon name="home" /><span>{t("Главная")}</span></a><button type="button" disabled={busy} onClick={() => move("mine")} aria-current={view === "mine" ? "page" : undefined}><ProfileIcon name="calendar" /><span>{t("Мои турниры")}</span></button><button type="button" disabled={busy} onClick={() => move("profile")} aria-current={view !== "mine" ? "page" : undefined}><ProfileIcon name="user" /><span>{t("Профиль")}</span></button></nav>
   </>;
 }
@@ -238,8 +237,21 @@ export default function ProfilePage() {
   const { text: t, language } = useProfileLanguage();
   const basePath = siteBasePath(usePathname());
   const account = usePlayerAccount();
-  return <main className="player-account" lang={language} translate="no"><div className="kv-phone"><header className="kv-header"><a className="kv-logo" href={`${basePath}/`} aria-label={t("Главная KYNG CUP")}>KYNG CUP</a><LanguageSelect /></header><div className="kv-body">
-    {account.loading ? <p role="status">{t("Открываем ваш кабинет…")}</p> : !account.user ? <AuthPanel basePath={basePath} /> : !account.user.email_confirmed_at ? <><h1>{t("Подтвердите почту")}</h1><p>{t("Подтвердите адрес, чтобы открыть профиль.")}</p><button className="kv-link" type="button" onClick={() => void supabase.auth.signOut({ scope: "local" })}>{t("Выйти")}</button></> : account.error && !account.profile ? <><h1>{t("Не удалось открыть профиль")}</h1><p className="player-error" role="alert">{t(account.error)}</p><button className="kv-secondary" type="button" onClick={() => void account.reload()}>{t("Повторить")}</button><button className="kv-link" type="button" onClick={() => void supabase.auth.signOut({ scope: "local" })}>{t("Выйти")}</button></> : account.profile ? <PlayerAccount key={account.user.id} user={account.user} profile={account.profile} basePath={basePath} onSave={account.acceptProfile} reload={account.reload} /> : <ProfileCompletion key={account.user.id} user={account.user} onSave={account.acceptProfile} />}
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  async function signOut() {
+    setSigningOut(true);
+    setLogoutError("");
+    try {
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      clearVerification();
+    } catch (cause) { setLogoutError(accountError(cause)); }
+    finally { setSigningOut(false); }
+  }
+  return <main className="player-account" lang={language} translate="no"><div className="kv-phone"><header className="kv-header"><a className="kv-logo" href={`${basePath}/`} aria-label={t("Главная KYNG CUP")}>KYNG CUP</a><div className="kv-header-actions"><LanguageSelect />{account.user && <button type="button" className="kv-secondary player-sign-out" disabled={signingOut} onClick={() => void signOut()}>{t("Выйти")}</button>}</div></header><div className="kv-body">
+    {logoutError && <p role="alert" className="player-error">{t(logoutError)}</p>}
+    {account.loading ? <div className="kv-account-placeholder" aria-busy="true" aria-label={t("Аккаунт игрока")}><i /><i /><i /><i /><i /><i /><i /></div> : !account.user ? <AuthPanel basePath={basePath} /> : !account.user.email_confirmed_at ? <><h1>{t("Подтвердите почту")}</h1><p>{t("Подтвердите адрес, чтобы открыть профиль.")}</p></> : account.error && !account.profile ? <><h1>{t("Не удалось открыть профиль")}</h1><p className="player-error" role="alert">{t(account.error)}</p><button className="kv-secondary" type="button" onClick={() => void account.reload()}>{t("Повторить")}</button></> : account.profile ? <PlayerAccount key={account.user.id} user={account.user} profile={account.profile} basePath={basePath} onSave={account.acceptProfile} reload={account.reload} /> : <ProfileCompletion key={account.user.id} user={account.user} onSave={account.acceptProfile} />}
     {account.error && account.profile && <p className="kv-message player-error" role="alert">{t("Не удалось обновить данные. ")}{t(account.error)}</p>}
   </div></div></main>;
 }

@@ -70,7 +70,8 @@ test("server-renders a private player account without demo identity or results",
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /My KYNG — Player profile/);
-  assert.match(html, /Opening your account/);
+  assert.doesNotMatch(html, /Opening your account/);
+  assert.match(html, /kv-account-placeholder/);
   assert.match(html, /KYNG CUP home/);
   assert.doesNotMatch(html, /Alex Kovalenko|alex@example.com|KYNG Autumn Open|15 побед/);
 });

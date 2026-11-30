@@ -101,7 +101,7 @@ before(async () => {
     format: 'esm', platform: 'node', packages: 'external', jsx: 'automatic',
     plugins: [{ name: 'admin-server-mock', setup(plugin) {
       plugin.onResolve({ filter: /^@\/lib\/supabase$/ }, () => ({ path: 'server', namespace: 'test' }));
-      plugin.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const supabase = globalThis.__adminDraftTestSupabase;' }));
+      plugin.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const supabase = globalThis.__adminDraftTestSupabase; export const SUPABASE_URL = "https://supabase.test"; export const SUPABASE_PUBLIC_KEY = "public";' }));
     } }],
   });
   const entry = `${tempDir}/admin.mjs`;
@@ -252,7 +252,7 @@ async function fillDraft() {
   await enter(field('Start date'), '2027-06-12');
   await enter(field('Location'), 'Copied venue');
   await enter(field('Sport'), 'padel');
-  await enter(field('Tournament address'), 'custom-unfinished-cup');
+  assert.doesNotMatch(document.querySelector('.quick-tournament').textContent, /Additional settings/);
   await click(button('Continue to pairs'));
   await enter(field('Number of pairs'), '14');
   await enter(field('Pair list'), 'Alex / Dan\nEva / Mia');
@@ -273,7 +273,7 @@ function assertDraft() {
   for (const text of ['My unfinished Cup', 'Copied venue', '2027-06-12', '2027-06-14', '14', '3']) assert.ok(review.textContent.includes(text));
   try {
     const draft = JSON.parse(window.sessionStorage.getItem('kyng-tournament-draft:v1:organizer-one')).draft;
-    assert.equal(draft.slug, 'custom-unfinished-cup');
+    assert.equal(draft.slug, 'my-unfinished-cup');
     assert.equal(draft.list, 'Alex / Dan\nEva / Mia');
     assert.equal(draft.pairs[0].player_one, 'Unsaved player');
     assert.equal(draft.pairs[0].group, 'B');
@@ -304,7 +304,7 @@ test('page reload restores the open creation form and every unsaved field', asyn
   await mount(); await fillDraft(); await unmount(); await mount(); assertDraft();
   await backToDetails();
   await enter(field('Tournament name'), 'Renamed Cup');
-  assert.equal(field('Tournament address').value, 'custom-unfinished-cup', 'A restored custom address must remain custom');
+  assert.equal(JSON.parse(window.sessionStorage.getItem('kyng-tournament-draft:v1:organizer-one')).draft.slug, 'renamed-cup');
 });
 
 test('closing and reopening creation keeps the draft; another account cannot see it', async () => {

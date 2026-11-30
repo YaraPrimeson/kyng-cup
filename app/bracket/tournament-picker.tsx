@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { Language } from "../i18n";
 import { formatTournamentDate } from "../public-tournaments";
 
@@ -29,6 +29,21 @@ export default function TournamentPicker({ active, archive, currentSlug, languag
   const archivePanel = useRef<HTMLDetailsElement>(null);
   const trigger = useRef<HTMLElement>(null);
   const labels = copy[language];
+
+  useEffect(() => {
+    function dismiss(event: PointerEvent | FocusEvent) {
+      if (picker.current?.open && event.target instanceof Node && !picker.current.contains(event.target)) {
+        picker.current.open = false;
+        if (archivePanel.current) archivePanel.current.open = false;
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
 
   function closePicker() {
     if (picker.current) picker.current.open = false;
