@@ -38,6 +38,8 @@ function fill(partnerEmail='partner@example.invalid'){
   for(const checkbox of document.querySelectorAll('input[type="checkbox"][required]'))checkbox.checked=true;
 }
 async function submit(){
+  await act(async()=>document.querySelector('form').dispatchEvent(new dom.window.Event('input',{bubbles:true})));
+
   const clock=Date.now;Date.now=()=>clock()+2000;
   try{await act(async()=>document.querySelector('form').dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true})));}
   finally{Date.now=clock;}
@@ -124,10 +126,24 @@ test('public registration excludes past and QA events and requires selection aft
     picker.dispatchEvent(new window.Event('change', { bubbles: true }));
   });
   assert.equal(picker.value, event.slug);
-  assert.equal(submitButton.matches(':disabled'), false);
+  assert.equal(submitButton.matches(':disabled'), true);
   assert.equal(document.querySelector('[role="alert"]'), null);
   fill();
   await submit();
   assert.equal(submissions.length, 1);
   assert.match(document.querySelector('.registration-success').textContent, /Sample Event/);
+});
+
+test('missing player levels are required and prevent submission until the form is complete', async () => {
+  await render();
+  assert.equal(document.querySelector('button[type="submit"]').disabled, true);
+  fill();
+  const level = document.querySelector('[name="player_two_level"]');
+  level.value = '';
+  await act(async () => level.dispatchEvent(new window.Event('change', { bubbles: true })));
+  assert.equal(level.validity.valueMissing, true);
+  assert.equal(document.querySelector('button[type="submit"]').disabled, true);
+  level.value = 'intermediate';
+  await act(async () => level.dispatchEvent(new window.Event('change', { bubbles: true })));
+  assert.equal(document.querySelector('button[type="submit"]').disabled, false);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { isSportVisible, visibleSportItems } from "@/lib/sports";
+import GroupEditing from "./group-editing";
 import TelegramLink from "./telegram-link";
 import CreateTournament from "./create-tournament";
 import GalleryManager from "./gallery-manager";
@@ -260,7 +261,6 @@ function TournamentMaintenance({ tournament, onReset, onDeleted }: { tournament:
 
   async function remove() {
     if (pending) return;
-    if (!await confirm({ title: "Delete tournament?", detail: "The tournament, bracket, matches and registrations will be deleted.", exactName: tournament.name, action: "Continue to delete", danger: true })) return;
     if (!await confirm({ title: "Confirm permanent deletion", detail: "This permanently deletes the tournament and its data.", action: "Delete tournament", danger: true })) return;
     setPending("delete");
     setMessage(null);
@@ -329,7 +329,7 @@ function AdminMatch({ match, pairMap, bracketSize, onSaved, liveWorkspace = fals
   const [winner, setWinner] = useState(match.winner_id ?? "");
   const [court, setCourt] = useState(match.court ?? "");
   const [scheduledAt, setScheduledAt] = useState(toLocalDateTime(match.scheduled_at));
-  const [status, setStatus] = useState<"scheduled" | "live">(match.status === "live" ? "live" : "scheduled");
+  const [status, setStatus] = useState<"scheduled" | "live" | "completed">(match.status);
   const [saving, setSaving] = useState(false);
   const [savingDetails, setSavingDetails] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -341,15 +341,16 @@ function AdminMatch({ match, pairMap, bracketSize, onSaved, liveWorkspace = fals
   const title = t(roundLabel(bracketSize, match.round));
 
   async function saveDetails() {
+    if (status === "completed" && match.status !== "completed") { await saveResult(); return; }
     setSavingDetails(true); setMessage(null);
     const { error } = await supabase.from("matches").update({ court: court.trim() || null, scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null, status: match.status === "completed" ? "completed" : status, updated_at: new Date().toISOString() }).eq("id", match.id).select("id").single();
     setSavingDetails(false);
     if (error) setMessage(error.message); else { setMessage(status === "live" ? "Match is live." : "Schedule saved."); onSaved(); }
   }
 
-  async function saveResult(event: FormEvent) {
-    event.preventDefault();
-    if (view && view !== "Result") return;
+  async function saveResult(event?: FormEvent) {
+    event?.preventDefault();
+    if (event && view && view !== "Result") return;
     const parsed = parseScore(resultScore);
     setResultAttempted(true); setResultServerError(null);
     if (matchResultError(resultScore, winner, pairOne, pairTwo) || !parsed) return;
@@ -389,7 +390,7 @@ function AdminMatch({ match, pairMap, bracketSize, onSaved, liveWorkspace = fals
       <div className="admin-match-details" hidden={Boolean(view && view !== "Schedule")}>
         <label className="admin-field"><span>{t("Date & time")}</span><input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} /></label>
         <label className="admin-field"><span>{t("Court")}</span><input value={court} onChange={(event) => setCourt(event.target.value)} placeholder={t("Centre court")} /></label>
-        <label className="admin-field"><span>{t("Status")}</span><select value={status} onChange={(event) => setStatus(event.target.value as "scheduled" | "live")} disabled={match.status === "completed"}><option value="scheduled">{t("Scheduled")}</option><option value="live">{t("Live now")}</option></select></label>
+        <label className="admin-field"><span>{t("Status")}</span><select value={status} onChange={(event) => { setStatus(event.target.value as "scheduled" | "live" | "completed"); if (event.target.value === "completed") onResult?.(); }} disabled={match.status === "completed"}><option value="scheduled">{t("Scheduled")}</option><option value="live">{t("Live now")}</option><option value="completed">{t("Match completed")}</option></select></label>
         <button type="button" onClick={() => void saveDetails()} disabled={savingDetails}>{savingDetails ? t("Saving…") : t("Save schedule")}</button>
       </div>
       <div className="admin-winner-options" hidden={Boolean(view && view !== "Result")}>
@@ -399,7 +400,7 @@ function AdminMatch({ match, pairMap, bracketSize, onSaved, liveWorkspace = fals
       {liveWorkspace && view !== "Schedule" && view !== "Result" && match.status !== "completed" && pairOne && pairTwo && <LiveSetControls score={score} names={[pairOne.name, pairTwo.name]} disabled={saving}
         onChange={next => { setScore(next); setResultServerError(null); }} />}
       <div className="admin-score-row" hidden={view === "Schedule"}><input aria-label={t("Set scores")} value={score} aria-invalid={Boolean(resultProblem)} aria-describedby={`score-error-${match.id}`} onChange={(event) => { setScore(event.target.value); setResultServerError(null); }} placeholder="3-2 or 6-4, 3-6" disabled={!pairOne || !pairTwo} /><div className="admin-action-bar"><button className="admin-live-score-button" type="button" hidden={view === "Result"} onClick={() => void saveLiveScore()} disabled={saving || !pairOne || !pairTwo || match.status === "completed"}>{saving ? t("Saving…") : t("Update live score")}</button><button type={view === "Score" ? "button" : "submit"} onClick={view === "Score" ? onResult : undefined} className="is-primary" disabled={saving || !pairOne || !pairTwo}>{t(view === "Score" ? "Enter final result" : saving ? "Saving…" : match.winner_id ? "Correct final result" : liveWorkspace ? "Finish match" : "Save final result")}</button></div></div>
-    {resultProblem && view !== "Schedule" && <p className="result-error" role="alert" id={`score-error-${match.id}`}>{resultProblem}</p>}
+    {resultProblem && <p className="result-error" role="alert" id={`score-error-${match.id}`}>{resultProblem}</p>}
       {match.winner_id && (!view || view === "Result") && <button className="admin-reset-button" type="button" onClick={() => void resetResult()} disabled={saving}>{t("Reset result")}</button>}
       <Feedback message={message} />
     </form>
@@ -414,7 +415,7 @@ function AdminGroupMatch({ match, pairMap, groupCode, onSaved, liveWorkspace = f
   const [winner, setWinner] = useState(match.winner_id ?? "");
   const [court, setCourt] = useState(match.court ?? "");
   const [scheduledAt, setScheduledAt] = useState(toLocalDateTime(match.scheduled_at));
-  const [status, setStatus] = useState<"scheduled" | "live">(match.status === "live" ? "live" : "scheduled");
+  const [status, setStatus] = useState<"scheduled" | "live" | "completed">(match.status);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [resultAttempted, setResultAttempted] = useState(false);
@@ -424,13 +425,14 @@ function AdminGroupMatch({ match, pairMap, groupCode, onSaved, liveWorkspace = f
   const resultProblem = validationError ?? resultServerError;
 
   async function saveDetails() {
+    if (status === "completed" && match.status !== "completed") { await saveResult(); return; }
     setSaving(true); setMessage(null);
     const { error } = await supabase.from("group_matches").update({ court: court.trim() || null, scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null, status: match.status === "completed" ? "completed" : status, updated_at: new Date().toISOString() }).eq("id", match.id).select("id").single();
     setSaving(false); if (error) setMessage(error.message); else { setMessage("Group match schedule saved."); onSaved(); }
   }
-  async function saveResult(event: FormEvent) {
-    event.preventDefault();
-    if (view && view !== "Result") return; const parsed = parseScore(resultScore);
+  async function saveResult(event?: FormEvent) {
+    event?.preventDefault();
+    if (event && view && view !== "Result") return; const parsed = parseScore(resultScore);
     setResultAttempted(true); setResultServerError(null);
     if (matchResultError(resultScore, winner, pairOne, pairTwo) || !parsed) return;
     if (match.winner_id && !await confirm({ title: "Replace final result?", detail: "The group standings will be recalculated.", action: "Save" })) return;
@@ -457,14 +459,14 @@ function AdminGroupMatch({ match, pairMap, groupCode, onSaved, liveWorkspace = f
   }
   return <form className={`admin-match status-${match.status}${resultProblem ? " has-result-error" : ""}`} onSubmit={saveResult}>
     <div className="admin-match-title"><span>{t("Group")} {groupCode} · Match {match.position}</span><strong>{t(match.status === "completed" ? "Completed" : match.status === "live" ? "Live" : "Scheduled")}</strong></div>
-    <div className="admin-match-details" hidden={Boolean(view && view !== "Schedule")}><label className="admin-field"><span>{t("Date & time")}</span><input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} /></label><label className="admin-field"><span>{t("Court")}</span><input value={court} onChange={(event) => setCourt(event.target.value)} /></label><label className="admin-field"><span>{t("Status")}</span><select value={status} onChange={(event) => setStatus(event.target.value as "scheduled" | "live")} disabled={match.status === "completed"}><option value="scheduled">{t("Scheduled")}</option><option value="live">{t("Live now")}</option></select></label><button type="button" onClick={() => void saveDetails()} disabled={saving}>{t("Save schedule")}</button></div>
+    <div className="admin-match-details" hidden={Boolean(view && view !== "Schedule")}><label className="admin-field"><span>{t("Date & time")}</span><input type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} /></label><label className="admin-field"><span>{t("Court")}</span><input value={court} onChange={(event) => setCourt(event.target.value)} /></label><label className="admin-field"><span>{t("Status")}</span><select value={status} onChange={(event) => { setStatus(event.target.value as "scheduled" | "live" | "completed"); if (event.target.value === "completed") onResult?.(); }} disabled={match.status === "completed"}><option value="scheduled">{t("Scheduled")}</option><option value="live">{t("Live now")}</option><option value="completed">{t("Match completed")}</option></select></label><button type="button" onClick={() => void saveDetails()} disabled={saving}>{t("Save schedule")}</button></div>
       <div className="admin-winner-options" hidden={Boolean(view && view !== "Result")}>
     {[pairOne, pairTwo].map((pair, index) => <label htmlFor={`group-winner-${match.id}-${index}`} aria-label={`${t("Select")} ${pair?.name ?? `${t("Pair")} ${index + 1}`} ${t("as winner")}`} key={pair?.id} className={!pair ? "is-disabled" : ""}><input id={`group-winner-${match.id}-${index}`} type="radio" name={`group-winner-${match.id}`} value={pair?.id ?? ""} checked={winner === pair?.id} aria-describedby={`score-error-${match.id}`} onChange={(event) => { setWinner(event.target.value); setResultServerError(null); }} /><span><strong>{pair?.name}</strong><small>{pair?.player_one} · {pair?.player_two}</small></span></label>)}
       </div>
     {liveWorkspace && view !== "Schedule" && view !== "Result" && match.status !== "completed" && pairOne && pairTwo && <LiveSetControls score={score} names={[pairOne.name, pairTwo.name]} disabled={saving}
         onChange={next => { setScore(next); setResultServerError(null); }} />}
       <div className="admin-score-row" hidden={view === "Schedule"}><input aria-label={t("Set scores")} value={score} aria-invalid={Boolean(resultProblem)} aria-describedby={`score-error-${match.id}`} onChange={(event) => { setScore(event.target.value); setResultServerError(null); }} placeholder="6-4, 3-6, 10-8" /><div className="admin-action-bar">{liveWorkspace && view !== "Result" && <button className="admin-live-score-button" type="button" disabled={saving || match.status === "completed"} onClick={() => void saveLiveScore()}>{t("Update live score")}</button>}<button type={view === "Score" ? "button" : "submit"} onClick={view === "Score" ? onResult : undefined} className="is-primary" disabled={saving}>{t(view === "Score" ? "Enter final result" : saving ? "Saving…" : match.winner_id ? "Correct result" : liveWorkspace ? "Finish match" : "Save result")}</button></div></div>
-    {resultProblem && view !== "Schedule" && <p className="result-error" role="alert" id={`score-error-${match.id}`}>{resultProblem}</p>}
+    {resultProblem && <p className="result-error" role="alert" id={`score-error-${match.id}`}>{resultProblem}</p>}
     {match.winner_id && (!view || view === "Result") && <button className="admin-reset-button" type="button" onClick={() => void resetResult()} disabled={saving}>{t("Reset result")}</button>}<Feedback message={message} />
   </form>;
 }
@@ -586,7 +588,7 @@ function GroupStageManager({ tournament, pairs, groups, members, matches, playof
   }
 
   if (tournament.format !== "group_knockout") return <div className="admin-group-setup"><p>{t("This tournament starts directly with the playoff bracket.")}</p></div>;
-  return <div className="admin-group-manager admin-fill">
+  return <div className="admin-group-manager admin-fill"><GroupEditing key={groups.map(group => group.id + ":" + group.qualify_count).join(",")} tournamentId={tournament.id} groups={groups} members={members} pairs={pairs} onSaved={onSaved} />
     <nav className="admin-subnav" aria-label={t("Group stage")}>
       {(["Assignments", "Standings", "Playoff qualifiers"] as const).map(item => <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}>{t(item)}</button>)}
     </nav>
@@ -1023,7 +1025,7 @@ function AdminWorkspace() {
                 <PairEditor pair={pair} onSaved={() => void loadTournamentData()} />
               </details>)}</div>
             </>}
-            {detailsReady && section === "groups" && <>{heading("Group stage")} <GroupStageManager key={`${selected.id}-${pairs.length}-${groupMembers.map((member) => `${member.pair_id}:${member.group_id}:${member.position}`).join("|")}`} tournament={selected} pairs={pairs} groups={groups} members={groupMembers} matches={groupMatches} onOpenMatches={() => setTab("matches")} playoffMatches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} /></>}
+            {detailsReady && section === "groups" && <>{heading("Group stage")} <GroupStageManager key={`${selected.id}-${selected.playoff_participant_count}-${groups.map(group => group.qualify_count).join(",")}-${pairs.length}-${groupMembers.map((member) => `${member.pair_id}:${member.group_id}:${member.position}`).join("|")}`} tournament={selected} pairs={pairs} groups={groups} members={groupMembers} matches={groupMatches} onOpenMatches={() => setTab("matches")} playoffMatches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} /></>}
             {detailsReady && section === "playoffs" && <>{heading("Playoffs")}<div className="admin-round-groups">{selected.format === "knockout" && <KnockoutOnlyDraw key={`${selected.id}-${pairs.length}`} tournament={selected} pairs={pairs} matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} />}<AdminBracketOverview matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} size={selected.bracket_size} />{matchesByRound.map(({ round, matches: roundMatches }) => <details className="admin-round-group" open key={round}><summary><h3>{roundLabel(selected.bracket_size, round)}</h3><span>{roundMatches.length}</span></summary><div className="admin-match-grid">{roundMatches.map((match) => <AdminMatch key={`${match.id}-${match.updated_at}`} match={match} pairMap={pairMap} bracketSize={selected.bracket_size} onSaved={() => void loadTournamentData()} />)}</div></details>)}</div></>}
             {detailsReady && section === "basement" && selected.format === "group_knockout" && <BasementManager tournament={selected} matches={matches.filter(match => match.bracket_kind === "basement")} pairMap={pairMap} onSaved={() => void loadTournamentData()} />}
           </section>

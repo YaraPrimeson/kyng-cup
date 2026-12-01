@@ -182,3 +182,8 @@ main.admin-page { padding: 0; background: #f9f7f2; font-family: system-ui, sans-
 @media (max-width: 760px) {
   .admin-page .admin-match .admin-score-row .admin-action-bar { grid-auto-flow: row; }
 }
+.admin-group-editing { margin-bottom: 20px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #edf1ea; }
+.admin-group-editing summary { cursor: pointer; font-weight: 600; }
+.admin-group-editing h3 { margin: 20px 0 8px; }
+.admin-group-editing p { font-size: 14px; line-height: 1.5; }
+.admin-group-editing fieldset { border: 0; padding: 0; margin-top: 12px; min-width: 0; }

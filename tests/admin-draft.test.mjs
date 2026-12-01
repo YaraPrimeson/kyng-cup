@@ -694,21 +694,54 @@ test('Russian preference applies to the admin and survives reload without settin
   assert.match(document.body.textContent, /Турниры/);
 });
 
-test('deleting requires the exact tournament name and a final confirmation', async () => {
+test('deleting asks once for final confirmation', async () => {
   await mount(); await selectCup(); await click(button('More actions'));
   await click(button('Delete tournament'));
-  let dialog = document.querySelector('dialog');
-  assert.equal(dialog.querySelector('button[type="submit"]').disabled, true);
-  await enter(dialog.querySelector('input'), 'Wrong Cup');
-  await submit(dialog.querySelector('form'));
-  assert.equal(document.querySelector('dialog'), dialog);
-  await enter(dialog.querySelector('input'), existing.name);
-  await click(dialog.querySelector('button[type="submit"]'));
-  assert.equal(calls.some(call => call.name === 'delete_tournament'), false);
-  dialog = document.querySelector('dialog');
+  const dialog = document.querySelector('dialog');
   assert.match(dialog.textContent, /Confirm permanent deletion/);
+  assert.equal(dialog.querySelector('input'), null);
+  assert.equal(calls.some(call => call.name === 'delete_tournament'), false);
   await click(dialog.querySelector('button[type="submit"]'));
   assert.deepEqual(calls.find(call => call.name === 'delete_tournament')?.payload, {
     p_tournament_id: existing.id, p_confirmation_name: existing.name,
   });
+});
+
+for (const kind of ['groups', 'playoffs']) test(kind + ': completed status saves a validated result', async () => {
+  pairFixtures();
+  if (kind === 'groups') {
+    records.tournaments[0].format = 'group_knockout';
+    records.tournament_groups = [{id:'group-a',code:'A',qualify_count:2}];
+    records.group_members = records.pairs.map((pair,i)=>({group_id:'group-a',pair_id:pair.id,position:i+1}));
+    records.group_matches = [gameFixture('group-game',{tournament_id:existing.id,group_id:'group-a'})];
+  } else records.matches = [gameFixture('main-game')];
+  await mount(); await selectCup(); await click(button(kind === 'groups' ? 'Groups' : 'Playoffs'));
+  if (kind === 'groups') await click(button('Standings'));
+  const form = document.querySelector('.admin-match');
+  await enter(form.querySelector('select'), 'completed');
+  await click(button('Save schedule', form));
+  const rpc = kind === 'groups' ? 'record_group_match_result' : 'record_match_result';
+  assert.equal(calls.filter(call=>call.name===rpc).length,0);
+  await enter(form.querySelector('[aria-label="Set scores"]'),'6-3');
+  await click(form.querySelector('[aria-label="Select Top pair as winner"] input'));
+  await click(button('Save schedule', form));
+  assert.equal(calls.filter(call=>call.name===rpc).length,1);
+  assert.equal(calls.filter(call=>call.name.startsWith('update:') && call.payload.status === 'completed').length,0);
+});
+
+test('group controls create extra matches and submit individual qualification counts', async () => {
+  pairFixtures();
+  records.tournaments[0].format = 'group_knockout';
+  records.tournament_groups = [{id:'group-a',code:'A',qualify_count:2},{id:'group-b',code:'B',qualify_count:2}];
+  records.group_members = records.pairs.map((pair,i)=>({group_id:i<2?'group-a':'group-b',pair_id:pair.id,position:i+1}));
+  await mount(); await selectCup(); await click(button('Groups'));
+  const panel = document.querySelector('.admin-group-editing');
+  const selects = panel.querySelectorAll('select');
+  await enter(selects[1],'p1'); await enter(selects[2],'p2');
+  await click(button('Add match',panel));
+  assert.deepEqual(calls.find(call=>call.name==='add_group_match').payload.p_group_id,'group-a');
+  const inputs=panel.querySelectorAll('input[type="number"]');
+  await enter(inputs[0],'2'); await enter(inputs[1],'0');
+  await click([...panel.querySelectorAll('button')].find(node=>node.textContent.startsWith('Save qualification')));
+  assert.deepEqual(calls.find(call=>call.name==='set_group_qualification').payload.p_counts,{'group-a':2,'group-b':0});
 });
