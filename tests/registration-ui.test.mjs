@@ -126,7 +126,7 @@ test('public registration excludes past and QA events and requires selection aft
     picker.dispatchEvent(new window.Event('change', { bubbles: true }));
   });
   assert.equal(picker.value, event.slug);
-  assert.equal(submitButton.matches(':disabled'), true);
+  assert.equal(submitButton.matches(':disabled'), false);
   assert.equal(document.querySelector('[role="alert"]'), null);
   fill();
   await submit();
@@ -134,16 +134,22 @@ test('public registration excludes past and QA events and requires selection aft
   assert.match(document.querySelector('.registration-success').textContent, /Sample Event/);
 });
 
-test('missing player levels are required and prevent submission until the form is complete', async () => {
+test('validation starts on submit, focuses the missing level and allows correction', async () => {
   await render();
-  assert.equal(document.querySelector('button[type="submit"]').disabled, true);
+  const form = document.querySelector('form');
+  assert.equal(form.classList.contains('validation-attempted'), false);
+  assert.equal(document.querySelector('button[type="submit"]').disabled, false);
   fill();
   const level = document.querySelector('[name="player_two_level"]');
   level.value = '';
-  await act(async () => level.dispatchEvent(new window.Event('change', { bubbles: true })));
-  assert.equal(level.validity.valueMissing, true);
-  assert.equal(document.querySelector('button[type="submit"]').disabled, true);
+  let scrolled = false;
+  level.scrollIntoView = () => { scrolled = true; };
+  await submit();
+  assert.equal(submissions.length, 0);
+  assert.equal(form.classList.contains('validation-attempted'), true);
+  assert.equal(document.activeElement, level);
+  assert.equal(scrolled, true);
   level.value = 'intermediate';
-  await act(async () => level.dispatchEvent(new window.Event('change', { bubbles: true })));
-  assert.equal(document.querySelector('button[type="submit"]').disabled, false);
+  await submit();
+  assert.equal(submissions.length, 1);
 });

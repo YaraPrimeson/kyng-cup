@@ -137,7 +137,7 @@ export default function RegisterPage() {
     ? registrationIdentity({ name: account.profile.display_name, email: account.user.email ?? "", photo: "" })
     : null;
   const formOpenedAt = useRef<number | null>(null);
-  const [formValid, setFormValid] = useState(false);
+  const [validationAttempted, setValidationAttempted] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const [repeatId, setRepeatId] = useState("");
   const [repeatState, setRepeatState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -190,7 +190,6 @@ export default function RegisterPage() {
       if (consent instanceof HTMLInputElement) consent.checked = false;
       setSubmissionError(null);
       setRepeatState("ready");
-      setFormValid(Boolean(formRef.current && !formRef.current.querySelector(":invalid")));
     } catch { setRepeatState("error"); }
   }
 
@@ -217,7 +216,14 @@ export default function RegisterPage() {
     event.preventDefault();
     const form = event.currentTarget;
     if (!tournament || repeatState === "loading" || submissionState === "submitting") return;
-    if (!form.reportValidity()) { setSubmissionError(text.invalidError); return; }
+    setValidationAttempted(true);
+    const invalidField = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input:invalid, select:invalid, textarea:invalid");
+    if (invalidField) {
+      setSubmissionError(text.invalidError);
+      invalidField.focus({ preventScroll: true });
+      invalidField.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
 
     const data = new FormData(form);
     if (String(data.get("website") ?? "").trim() || isTooEarly(formOpenedAt.current)) {
@@ -317,7 +323,7 @@ export default function RegisterPage() {
         <h2>{text.successTitle}<span className="accent-dot">.</span></h2>
         <p>{text.successBody.replace("{pair}", submittedPair).replace("{tournament}", tournament.name)}</p>
         <a href={`${basePath}/${tournament.sport}/#tournament`}>{text.backTournament}</a>
-      </article> : <form ref={formRef} className="registration-application" id="registration-form" onSubmit={submitRegistration} onInput={event => setFormValid(!event.currentTarget.querySelector(":invalid"))} onChange={event => { setFormValid(!event.currentTarget.querySelector(":invalid")); if (submissionError) setSubmissionError(null); }}>
+      </article> : <form ref={formRef} className={`registration-application${validationAttempted ? " validation-attempted" : ""}`} noValidate id="registration-form" onSubmit={submitRegistration} onChange={() => { if (submissionError) setSubmissionError(null); }}>
         <div className="registration-honeypot" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
         {repeatId && !account.loading && <div className="registration-review-card">
           {account.user?.email_confirmed_at && account.profile
@@ -335,7 +341,7 @@ export default function RegisterPage() {
             <label><input name="rules_privacy_accepted" type="checkbox" required /><span>{text.rulesPrefix} <a href={`${basePath}/rules/`} target="_blank" rel="noreferrer">{text.rulesLink}</a> {text.privacyPrefix} <a href={`${basePath}/cookies/`} target="_blank" rel="noreferrer">{text.privacyNotice}</a>.</span></label>
           </div>
           {submissionError && <p className="registration-submit-error" role="alert">{submissionError}</p>}
-          <div className="registration-submit-row"><button type="submit" disabled={!formValid || account.loading || !tournament || repeatState === "loading" || submissionState === "submitting"}>{submissionState === "submitting" ? text.submitting : text.submit}{submissionState === "submitting" && <span>…</span>}</button><div><small>* {text.required}</small><p>{text.privacy}</p></div></div>
+          <div className="registration-submit-row"><button type="submit" disabled={account.loading || !tournament || repeatState === "loading" || submissionState === "submitting"}>{submissionState === "submitting" ? text.submitting : text.submit}{submissionState === "submitting" && <span>…</span>}</button><div><small>* {text.required}</small><p>{text.privacy}</p></div></div>
         </fieldset>
       </form>}
     </section>

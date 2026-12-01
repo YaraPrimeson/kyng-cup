@@ -53,16 +53,6 @@ function ArchiveSkeleton({ text }: { text: Copy }) {
         <GallerySkeleton className="gallery-skeleton-action" />
       </div>
     </div>
-    <section className="gallery-archive" aria-hidden="true">
-      <h2>{text.archive}</h2>
-      <div className="gallery-albums">
-        <div className="gallery-card">
-          <div className="gallery-card-image"><GallerySkeleton className="gallery-skeleton-fill" /></div>
-          <GallerySkeleton className="gallery-skeleton-card-title" />
-          <GallerySkeleton className="gallery-skeleton-meta" />
-        </div>
-      </div>
-    </section>
   </>;
 }
 

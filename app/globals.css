@@ -1018,6 +1018,6 @@ html[lang="ru"] .admin-round-group:not([open]) > summary::after { content: "По
 .basement-stage .match-meta { opacity: 1; color: #526354; }
 .basement-stage .pair-name strong { font-size: 15px; }
 .basement-stage .pair-name small { opacity: 1; color: #526354; }
-.registration-application select:required:invalid { border-color: #a94e30; background-color: #fff3e9; }
-.registration-application label:has(select:required:invalid) > span { color: #8c3c24; font-weight: 600; }
+.registration-application.validation-attempted :is(input, select, textarea):invalid { border-color: #a94e30; background-color: #fff3e9; }
+.registration-application.validation-attempted label:has(:invalid) > span { color: #8c3c24; font-weight: 600; }
 .registration-application .registration-submit-row button:disabled { opacity: 1; background: #dce0d6; color: #596252; cursor: not-allowed; }

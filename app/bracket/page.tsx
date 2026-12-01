@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { siteBasePath } from "@/lib/player-account";
+import { knockoutPlan } from "@/lib/knockout";
 import KnockoutBoard from "../knockout-board";
 import { galleryAlbumHref, hasPublicAlbum } from "../gallery/public-gallery";
 import TournamentPicker from "./tournament-picker";
@@ -108,19 +109,19 @@ function BasementKing({ groups, members, matches, games, pairMap, language }: { 
     const groupMatches = matches.filter((match) => match.group_id === group.id);
     return groupMatches.length > 0 && groupMatches.every((match) => match.status === "completed");
   });
-  const eliminated = groups.flatMap((group) => {
-    const groupMembers = members.filter((member) => member.group_id === group.id);
-    const standings = calculateStandings(groupMembers, matches.filter((match) => match.group_id === group.id));
-    const actualIds = new Set(games.flatMap(game => [game.pair_one_id, game.pair_two_id]).filter(Boolean));
-    return standings.filter((row) => games.length ? actualIds.has(row.pairId) : row.place > group.qualify_count).map((row) => ({ ...row, group: group.code }));
-  });
-
+  const expectedCount = groups.reduce((count, group) => count + Math.max(0, members.filter(member => member.group_id === group.id).length - group.qualify_count), 0);
+  const plan = knockoutPlan(Math.max(2, Math.min(64, expectedCount)));
+  const placeholders: Match[] = plan.matches.map(match => ({
+    ...match, next_match_id: match.next_match_id ?? null, next_slot: match.next_slot ?? null,
+    bracket_kind: "basement", pair_one_id: null, pair_two_id: null,
+    pair_one_sets: [], pair_two_sets: [], winner_id: null, status: "scheduled", court: null, scheduled_at: null,
+  }));
+  const visibleGames = allGroupsComplete && games.length ? games : placeholders;
+  const size = allGroupsComplete && games.length ? 2 ** Math.max(1, ...games.map(game => game.round)) : plan.size;
   return <section className="basement-stage">
     <header><div><span>KYNG CUP · SECOND CHANCE</span><h2>{text.title}<b>.</b></h2><p>{text.intro}</p></div><div className="basement-crown" aria-hidden="true">♛</div></header>
-    {!allGroupsComplete && <div className="basement-waiting"><i /><div><strong>{text.waiting}</strong><span>{text.players}: {eliminated.length || "—"}</span></div></div>}
-    <div className="basement-pairs">{eliminated.map((row, index) => { const pair = pairMap.get(row.pairId); return <article key={row.pairId}><span>{String(index + 1).padStart(2, "0")}</span><div><strong>{pair?.name}</strong><small>{pair?.player_one} · {pair?.player_two}</small></div><b>GROUP {row.group} · #{row.place}</b></article>; })}</div>
-    {!games.length && allGroupsComplete && eliminated.length > 1 && <div className="basement-preview"><span>{text.round}</span><div>{Array.from({ length: Math.ceil(eliminated.length / 2) }, (_, index) => { const one = pairMap.get(eliminated[index * 2]?.pairId); const two = pairMap.get(eliminated[index * 2 + 1]?.pairId); return <article key={index}><small>MATCH {String(index + 1).padStart(2, "0")}</small><strong>{one?.name ?? "TBD"}</strong><i>vs</i><strong>{two?.name ?? "BYE"}</strong></article>; })}</div></div>}
-    {games.length > 0 && <KnockoutBoard matches={games} size={2 ** Math.max(1,...games.map(game => game.round))} label="Basement King bracket" renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} />}
+    {!allGroupsComplete && <div className="basement-waiting"><i /><div><strong>{text.waiting}</strong></div></div>}
+    <KnockoutBoard matches={visibleGames} size={size} label="Basement King bracket" roundLabel={round => round === 0 ? ({en: "Preliminary", uk: "Попередній раунд", de: "Vorrunde", ru: "Предварительный раунд"})[language] : roundList(size, language)[round - 1]?.label} renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} />
   </section>;
 }
 

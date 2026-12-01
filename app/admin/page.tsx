@@ -1018,7 +1018,7 @@ function AdminWorkspace() {
                 onDeleted={() => { selectTournament(null); void loadTournaments(user); }} />
             </>}
             {section !== "settings" && section !== "more" && !detailsReady && <p role="status">{t("Loading…")}</p>}
-            {detailsReady && section === "registrations" && <>{heading("Registrations")} <RegistrationManager key={selected.id} tournamentId={selected.id} pairs={pairs} registrations={registrations} error={registrationError} onRefresh={() => void loadTournamentData()} /></>}
+            {detailsReady && section === "registrations" && <>{heading("Registrations")} <RegistrationManager key={selected.id} tournamentId={selected.id} pairs={pairs} registrations={registrations} error={registrationError} onRefresh={() => { void loadTournamentData(); void loadTournaments(user); }} /></>}
             {detailsReady && section === "participants" && <>{heading("Participants")}
               <div className="admin-record-list">{pairs.map(pair => <details key={pair.id}>
                 <summary>{pair.name} <small>{t("Edit pair")}</small></summary>
