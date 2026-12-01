@@ -1,4 +1,5 @@
 export const adminCopy: Readonly<Record<string, string>> = {
+  "Guide": "Инструкция",
   "Add pair": "Добавить пару",
   "Remove pair": "Удалить пару",
   "Select group": "Выберите группу",
