@@ -24,13 +24,13 @@ export const metadata: Metadata = {
     title: "KYNG CUP — More Than a Game",
     description: sportCopy("International tennis and padel tournaments built around competition, atmosphere and community.", "International padel tournaments built around competition, atmosphere and community."),
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "KYNG CUP — More Than a Game" }],
+    images: [{ url: "/og.png?v=kyng-logo-20261201", width: 1732, height: 908, alt: "KYNG CUP — More Than a Game" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "KYNG CUP — More Than a Game",
     description: sportCopy("International tennis and padel tournaments built around competition, atmosphere and community.", "International padel tournaments built around competition, atmosphere and community."),
-    images: ["/og.png"],
+    images: ["/og.png?v=kyng-logo-20261201"],
   },
 };
 

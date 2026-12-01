@@ -8,13 +8,13 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Upcoming KYNG CUP Tournaments in Vienna",
     description: sportCopy("Choose tennis or padel and register your pair for KYNG CUP in Vienna.", "Register your pair for KYNG CUP padel in Vienna."),
-    images: ["/og.png"],
+    images: ["/og.png?v=kyng-logo-20261201"],
   },
   twitter: {
     card: "summary_large_image",
     title: "Upcoming KYNG CUP Tournaments in Vienna",
     description: sportCopy("Choose tennis or padel and register your pair for KYNG CUP in Vienna.", "Register your pair for KYNG CUP padel in Vienna."),
-    images: ["/og.png"],
+    images: ["/og.png?v=kyng-logo-20261201"],
   },
 };
 
