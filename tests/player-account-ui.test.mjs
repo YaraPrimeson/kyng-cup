@@ -188,7 +188,7 @@ test("profile omits redundant banners and gives sign-out the secondary danger bu
   assert.ok(logout.classList.contains("player-sign-out"));
   assert.equal(logout.classList.contains("kv-link"), false);
   await click("Sign out");
-  assert.match(document.body.textContent, /Create account/);
+  assert.match(document.body.textContent, /Continue with Google/);
 });
 
 test("Google sign-in creates a profile from the provider name without asking again", async () => {
@@ -241,61 +241,22 @@ test("Google profile name can be changed in settings after automatic creation", 
   assert.equal(rows[user.id].display_name, "Имя игрока");
 });
 
-test("new email signup presents confirmation and resend", async () => {
-  user = null;
-  globalThis.__signupIdentities = [{ provider: "email" }];
-  try {
-    await mount();
-    await enter(document.querySelector('input[name="name"]'), "New player");
-    await enter(document.querySelector('input[name="email"]'), "new@example.invalid");
-    await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
-    await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
-    await settle();
-    assert.match(document.body.textContent, /Verify your email/);
-    assert.match(document.body.textContent, /Try again in [0-9]+ s/);
-  } finally { delete globalThis.__signupIdentities; }
-});
 
-test("an ambiguous email signup keeps a direct Google sign-in path instead of a dead end", async () => {
+test("My King offers Google only and starts OAuth", async () => {
   user = null; googleAvailable = true;
   await mount();
-  await enter(document.querySelector('input[name="name"]'), "Тестовый игрок");
-  await enter(document.querySelector('input[name="email"]'), "existing@example.com");
-  await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
-  await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
-  await settle();
-  assert.doesNotMatch(document.body.textContent, /Verify your email/);
-  assert.match(document.body.textContent, /If.*Google/i);
-  assert.doesNotMatch(document.body.textContent, /Этот адрес уже зарегистрирован/);
+  assert.equal(document.querySelector('input[name="email"]'), null);
+  assert.equal(document.querySelector('input[name="password"]'), null);
+  assert.doesNotMatch(document.body.textContent, /Create account|Forgot password|or with email/);
   await click("Continue with Google");
   assert.equal(oauthCalls[0]?.provider, "google");
 });
 
-test("an explicit existing-account signup error offers the same non-enumerating Google path", async () => {
-  user = null; googleAvailable = true; signupError = { code: "user_already_exists", message: "User already registered" };
+test("unavailable Google does not expose another sign-in method", async () => {
+  user = null; googleAvailable = false;
   await mount();
-  await enter(document.querySelector('input[name="name"]'), "Тестовый игрок");
-  await enter(document.querySelector('input[name="email"]'), "existing@example.com");
-  await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
-  await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
-  await settle();
-  assert.doesNotMatch(document.body.textContent, /Verify your email/);
-  assert.match(document.body.textContent, /If.*Google/i);
-  assert.ok(!document.querySelector('[role="alert"]'));
-  await click("Continue with Google");
-  assert.equal(oauthCalls[0]?.provider, "google");
-});
-
-test("an unrelated signup error remains visible instead of claiming a confirmation email", async () => {
-  user = null; signupError = { code: "over_email_send_rate_limit", message: "Rate limit" };
-  await mount();
-  await enter(document.querySelector('input[name="name"]'), "Тестовый игрок");
-  await enter(document.querySelector('input[name="email"]'), "new@example.com");
-  await enter(document.querySelector('input[name="password"]'), "sample passphrase for testing");
-  await act(async () => document.querySelector('form.kv-fields').dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
-  await settle();
-  assert.match(document.querySelector('[role="alert"]')?.textContent || "", /Too many requests/);
-  assert.doesNotMatch(document.body.textContent, /Verify your email/);
+  assert.equal(button("Continue with Google").disabled, true);
+  assert.equal(document.querySelector('.player-auth form'), null);
 });
 
 test("a missing history RPC shows an error, not empty results, and can retry", async () => {
@@ -383,7 +344,7 @@ test("mine shows a loading error rather than claiming no applications", async ()
 
 test("a guest never inherits local demo identity or sample results", async () => {
   user = null; window.localStorage.setItem("kyng-player-profile-v1", JSON.stringify({ name: "Alex Kovalenko", email: "alex@example.com" }));
-  await mount(); assert.match(document.body.textContent, /Create an account/); assert.doesNotMatch(document.body.textContent, /Alex Kovalenko|alex@example.com|Autumn Open/);
+  await mount(); assert.match(document.body.textContent, /Sign in to your player account/); assert.doesNotMatch(document.body.textContent, /Alex Kovalenko|alex@example.com|Autumn Open/);
 });
 test("refreshing auth and focusing a tab preserve the unsaved profile form", async () => {
   await mount(); await click("Profile settings");
@@ -438,7 +399,7 @@ test("switching accounts clears the first player's personal data immediately", a
   await settle(); assert.match(document.body.textContent, /Второй игрок/); assert.doesNotMatch(document.body.textContent, /Первый игрок/);
 });
 test("sign-out clears the player and reopening uses the server profile", async () => {
-  await mount(); await click("Sign out"); assert.match(document.body.textContent, /Create account/); assert.doesNotMatch(document.body.textContent, /Первый игрок|first@example.com/);
+  await mount(); await click("Sign out"); assert.match(document.body.textContent, /Continue with Google/); assert.doesNotMatch(document.body.textContent, /Первый игрок|first@example.com/);
   await unmount(); user = { ...first }; rows[first.id].display_name = "Сохранённое имя"; await mount(); assert.match(document.body.textContent, /Сохранённое имя/);
 });
 
@@ -449,21 +410,17 @@ async function chooseLanguage(value) {
   await settle();
 }
 
-test('profile login supports UA, EN and DE, keeps typed fields and remembers the choice', async () => {
+test('profile login supports UA, EN and DE, remembers the choice', async () => {
   user = null;
   await mount();
   const options = [...document.querySelector('.language-select select').options].map(option => option.value);
   assert.deepEqual(options, ['en', 'uk', 'de']);
-  const input = document.querySelector('input[name="name"]');
-  await enter(input, 'Anna Example');
-  for (const [language, heading, label] of [['uk', 'Ваш KYNG CUP', 'Ім’я та прізвище'], ['de', 'Ihr KYNG CUP', 'Vor- und Nachname'], ['en', 'Your KYNG CUP', 'Full name']]) {
+  for (const [language, heading] of [['uk', 'Ваш KYNG CUP', 'Ім’я та прізвище'], ['de', 'Ihr KYNG CUP', 'Vor- und Nachname'], ['en', 'Your KYNG CUP', 'Full name']]) {
     await chooseLanguage(language);
     assert.equal(document.querySelector('main').lang, language);
     assert.equal(document.documentElement.lang, language);
     assert.equal(document.querySelector('h1').textContent, heading);
-    assert.match(input.parentElement.textContent, new RegExp(label));
-    assert.equal(document.querySelector('input[name="name"]'), input);
-    assert.equal(input.value, 'Anna Example');
+    assert.equal(document.querySelector('.player-auth input'), null);
   }
   await chooseLanguage('de');
   assert.equal(window.localStorage.getItem('kyng-language'), 'de');

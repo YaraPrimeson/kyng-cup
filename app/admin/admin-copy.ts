@@ -1,4 +1,13 @@
 export const adminCopy: Readonly<Record<string, string>> = {
+  "Add pair": "Добавить пару",
+  "Remove pair": "Удалить пару",
+  "Select group": "Выберите группу",
+  "The knockout draw and its schedule will be rebuilt.": "Сетка плей-офф и её расписание будут пересозданы.",
+  "The pair and its scheduled group matches will be removed. Its application will return to review.": "Пара и её запланированные матчи в группе будут удалены. Заявка вернётся на рассмотрение.",
+  "Reset match results before changing participants": "Перед изменением участников сбросьте результаты матчей.",
+  "Reset the playoff draw before changing participants": "Перед изменением участников сбросьте сетку плей-офф.",
+  "Keep at least two pairs": "В турнире должно остаться минимум две пары.",
+  "Keep at least two pairs and enough qualifiers in each group": "В группе должно остаться минимум две пары и не меньше числа выходящих в плей-офф.",
   "Edit group matches and qualification": "Матчи групп и выход в плей-офф",
   "Additional group match": "Дополнительный матч в группе",
   "The result of this match counts in the group standings.": "Результат этого матча учитывается в таблице группы.",

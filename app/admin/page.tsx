@@ -1,6 +1,7 @@
 "use client";
 
 import { isSportVisible, visibleSportItems } from "@/lib/sports";
+import { AddPair, RemovePair } from "./participant-actions";
 import GroupEditing from "./group-editing";
 import TelegramLink from "./telegram-link";
 import CreateTournament from "./create-tournament";
@@ -1023,7 +1024,9 @@ function AdminWorkspace() {
               <div className="admin-record-list">{pairs.map(pair => <details key={pair.id}>
                 <summary>{pair.name} <small>{t("Edit pair")}</small></summary>
                 <PairEditor pair={pair} onSaved={() => void loadTournamentData()} />
+                {selected.role === "owner" && <RemovePair tournamentId={selected.id} knockout={selected.format === "knockout"} pair={pair} onSaved={() => { void loadTournamentData(); void loadTournaments(user, selected.id); }} />}
               </details>)}</div>
+              {selected.role === "owner" && <AddPair key={selected.id} tournamentId={selected.id} knockout={selected.format === "knockout"} groups={groups} onSaved={() => { void loadTournamentData(); void loadTournaments(user, selected.id); }} />}
             </>}
             {detailsReady && section === "groups" && <>{heading("Group stage")} <GroupStageManager key={`${selected.id}-${selected.playoff_participant_count}-${groups.map(group => group.qualify_count).join(",")}-${pairs.length}-${groupMembers.map((member) => `${member.pair_id}:${member.group_id}:${member.position}`).join("|")}`} tournament={selected} pairs={pairs} groups={groups} members={groupMembers} matches={groupMatches} onOpenMatches={() => setTab("matches")} playoffMatches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} /></>}
             {detailsReady && section === "playoffs" && <>{heading("Playoffs")}<div className="admin-round-groups">{selected.format === "knockout" && <KnockoutOnlyDraw key={`${selected.id}-${pairs.length}`} tournament={selected} pairs={pairs} matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} />}<AdminBracketOverview matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} size={selected.bracket_size} />{matchesByRound.map(({ round, matches: roundMatches }) => <details className="admin-round-group" open key={round}><summary><h3>{roundLabel(selected.bracket_size, round)}</h3><span>{roundMatches.length}</span></summary><div className="admin-match-grid">{roundMatches.map((match) => <AdminMatch key={`${match.id}-${match.updated_at}`} match={match} pairMap={pairMap} bracketSize={selected.bracket_size} onSaved={() => void loadTournamentData()} />)}</div></details>)}</div></>}

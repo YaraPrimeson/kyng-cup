@@ -39,6 +39,9 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     await exec(section(scoring,'create or replace function telegram_demo.next_match_play','create or replace function telegram_demo.cup_board'));
     await exec(migration('20261030120000_player_match_history'));
     await exec(migration('20261125103728_telegram_organiser_workflow'));
+    await exec(`create function public.set_updated_at() returns trigger language plpgsql as $$ begin new.updated_at=now(); return new; end $$;
+      create trigger set_updated_at before update on public.matches for each row execute function public.set_updated_at();`);
+    await exec(migration('20261201180000_fix_telegram_score_persistence'));
     const tournament = '20000000-0000-4000-8000-000000000001';
     const outsider = '10000000-0000-4000-8000-000000000002';
     const code = 'f'.repeat(48);
@@ -81,6 +84,18 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     assert.deepEqual((await rpc('button',{key,index:0})).command,{screen:'match'});
     assert.match((await rpc('button',{key,index:0})).error,/устарела/);
     const control=(action,payload={})=>rpc(action,{tournament_id:tournament,...payload});
+    await exec('reset role');
+    await exec(migration('20261201181000_manage_tournament_pairs'));
+    await exec(`reset role; select set_config('request.jwt.claim.sub','${organiser}',false);`);
+    const groupId=(await query('select id from public.tournament_groups where tournament_id=$1 order by code limit 1',[tournament])).id;
+    const added=(await query("select public.manage_tournament_pair($1,null,'Added pair','First','Second',$2) as id",[tournament,groupId])).id;
+    assert.equal((await query('select count(*)::int as n from public.group_matches where pair_two_id=$1',[added])).n,3);
+    assert.equal((await query('select participant_count from public.tournaments where id=$1',[tournament])).participant_count,13);
+    await query('select public.manage_tournament_pair($1,$2)',[tournament,added]);
+    assert.equal((await query('select participant_count from public.tournaments where id=$1',[tournament])).participant_count,12);
+    await exec(`reset role; select set_config('request.jwt.claim.sub','${outsider}',false);`);
+    await assert.rejects(query("select public.manage_tournament_pair($1,null,'Bad','Bad','Bad',$2)",[tournament,groupId]),/Organiser access required/);
+    await exec(`reset role; select set_config('request.jwt.claim.sub','',false); set role service_role;`);
     let board=await control('board');
     assert.equal(board.groups.length,4);
     assert.equal(board.matches.length,12);
@@ -100,6 +115,8 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     assert.match((await control('player',{pair_id:one.id,version:board.pairs[0].version,side:1,name:'Another',mode:'replace'})).error,/уже начался/);
     await matchMove(find(first.id),'setplus1');
     await matchMove(find(first.id),'score',{one:7,two:5});
+    assert.deepEqual(find(first.id).pair_one_sets,[1,7]);
+    assert.deepEqual(find(first.id).pair_two_sets,[0,5]);
     await matchMove(find(first.id),'finishwithset');
     assert.deepEqual(find(first.id).awarded_sets,[1]);
     assert.deepEqual(find(first.id).play.sets,[[1,0,true],[7,5]]);
