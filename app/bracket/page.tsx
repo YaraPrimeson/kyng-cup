@@ -121,7 +121,7 @@ function BasementKing({ groups, members, matches, games, pairMap, language }: { 
   return <section className="basement-stage">
     <header><div><span>KYNG CUP · SECOND CHANCE</span><h2>{text.title}<b>.</b></h2><p>{text.intro}</p></div><div className="basement-crown" aria-hidden="true">♛</div></header>
     {!allGroupsComplete && <div className="basement-waiting"><i /><div><strong>{text.waiting}</strong></div></div>}
-    <KnockoutBoard matches={visibleGames} size={size} label="Basement King bracket" roundLabel={round => round === 0 ? ({en: "Preliminary", uk: "Попередній раунд", de: "Vorrunde", ru: "Предварительный раунд"})[language] : roundList(size, language)[round - 1]?.label} renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} />
+    <KnockoutBoard matches={visibleGames} size={size} label="Basement King bracket" roundLabel={round => round === 0 ? ({en: "Preliminary", uk: "Попередній раунд", de: "Vorrunde", ru: "Предварительный раунд"})[language] : getRounds(size, language)[round - 1]?.label} renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} />
   </section>;
 }
 
