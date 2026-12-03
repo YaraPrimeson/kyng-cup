@@ -320,3 +320,56 @@ test("organiser starts in private chat, links through the website and opens a th
   await tap(groupButton.callback_data);
   assert.match(bot.replies.at(-1).text,/устарела/);
 });
+
+test("organiser subtracts games independently and accepts the multi-set correction shown in the prompt", async () => {
+  const id = 123;
+  const chat = { id, type: "private" };
+  const from = { id };
+  const match = { id: "m", position: 1, round: 1, bracket_kind: "playoffs", group_id: null,
+    pair_one_id: "a", pair_two_id: "b", status: "live", updated_at: "live-version",
+    play: { one: 1, two: 2, sets: [] } };
+  const board = { tournament: { id: "t", status: "live" }, groups: [], matches: [match],
+    pairs: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta" }] };
+  const open = { screen: "match", match_id: match.id, tournament_id: "t", stage: "playoffs" };
+  let panel = { key: "f".repeat(24), buttons: [open] };
+  const writes = [];
+  const bot = webhook(undefined, undefined, ({ p_action, p_payload }) => {
+    if (p_action === "save_panel") { panel = p_payload; return { ok: true }; }
+    if (p_action === "button" || p_action === "input") {
+      assert.equal(panel.key, p_payload.key);
+      return { command: p_action === "input" ? panel.input : panel.buttons[p_payload.index] };
+    }
+    if (p_action === "match") {
+      writes.push(p_payload);
+      if (p_payload.move === "score") Object.assign(match.play, { one: p_payload.one, two: p_payload.two });
+    } else assert.equal(p_action, "board");
+    return board;
+  });
+  const tap = data => bot.update({ callback_query: { id: "tap", from, message: { chat, message_id: 1 }, data } });
+  const buttons = () => bot.replies.at(-1).reply_markup.inline_keyboard.flat();
+  const press = label => tap(buttons().find(button => button.text === label).callback_data);
+  const answer = text => bot.update({ message: { from, chat, text, reply_to_message: {
+    from: { id: 900 }, text: bot.replies.at(-1).text,
+  } } });
+  await tap("ko:"+panel.key+":0");
+  await press("−1 гейм · Alpha");
+  assert.deepEqual(match.play, { one: 0, two: 2, sets: [] });
+  assert.equal(buttons().some(button => button.text === "−1 гейм · Alpha"), false);
+  await press("−1 гейм · Beta");
+  assert.deepEqual(match.play, { one: 0, two: 1, sets: [] });
+  assert.equal(writes[1].version, "live-version");
+  Object.assign(match, { status: "completed", updated_at: "final-version", winner_id: "a",
+    play: { one: 0, two: 0, sets: [[6,4]] } });
+  panel = { key: "e".repeat(24), buttons: [open] };
+  await tap("ko:"+panel.key+":0");
+  await press("Исправить результат");
+  await answer("7:5, 6:4");
+  assert.match(bot.replies.at(-1).text, /причину/);
+  await answer("Ошибка в записи");
+  assert.equal(writes.length, 2);
+  await press("Сохранить исправление");
+  assert.deepEqual(writes[2].sets, [[7,5],[6,4]]);
+  assert.equal(writes[2].move, "correct");
+  assert.equal(writes[2].reason, "Ошибка в записи");
+  assert.equal(writes[2].version, "final-version");
+});

@@ -42,6 +42,7 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     await exec(`create function public.set_updated_at() returns trigger language plpgsql as $$ begin new.updated_at=now(); return new; end $$;
       create trigger set_updated_at before update on public.matches for each row execute function public.set_updated_at();`);
     await exec(migration('20261201180000_fix_telegram_score_persistence'));
+    await exec(migration('20261203163822_preserve_next_match_live_score'));
     const tournament = '20000000-0000-4000-8000-000000000001';
     const outsider = '10000000-0000-4000-8000-000000000002';
     const code = 'f'.repeat(48);
@@ -136,11 +137,21 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
       const [first,second]=board.matches.filter(m=>m.bracket_kind===kind&&m.round===1);
       await call('swap',{match_id:first.id,other_id:second.id,side:1,other_side:1,version:first.updated_at,other_version:second.updated_at});
       assert.equal(find(first.id).pair_one_id,second.pair_one_id);
+      assert.ok((await control('log')).log.some(entry=>entry.action==='telegram_swap'));
       await matchMove(find(first.id),'start');
       assert.ok((await control('swap',{match_id:first.id,other_id:second.id,side:1,other_side:1,version:find(first.id).updated_at,other_version:find(second.id).updated_at})).error);
       for(const id of board.matches.filter(m=>m.bracket_kind===kind).sort((a,b)=>a.round-b.round).map(m=>m.id)){
         if(find(id).status==='scheduled')await matchMove(find(id),'start');
         await matchMove(find(id),'score',{one:7,two:5});
+        for (const previous of board.matches.filter(m => m.next_match_id === id)) {
+          const live = find(id);
+          await matchMove(previous,'correct',{sets:[[8,6]],reason:'Game count correction'});
+          assert.deepEqual(find(id).play, live.play, 'Correcting upstream games preserves the next live score');
+          assert.equal(find(id).updated_at, live.updated_at);
+          const changedWinner = await control('match',{match_id:previous.id,group:false,
+            version:find(previous.id).updated_at,move:'correct',sets:[[4,6]],reason:'Winner correction'});
+          assert.ok(changedWinner.error, 'Changing who advanced is blocked after the next match starts');
+        }
         await matchMove(find(id),'finishwithset');
       }
       assert.notEqual(board.tournament.status,'completed');
@@ -148,7 +159,6 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     assert.equal(board.matches.filter(m=>m.status==='completed').length,22);
     await call('close');
     assert.equal(board.tournament.status,'completed');
-    assert.ok((await control('log')).log.some(entry=>entry.action==='telegram_swap'));
   } finally {
     await db.close();
   }

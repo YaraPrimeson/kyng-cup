@@ -44,7 +44,7 @@ const matchTitle = (match: Match, groups: Group[]) =>
   match.group_id ? "Группа "+(groups.find(group=>group.id===match.group_id)?.code??"")+" · Матч "+match.position
     : match.round===0 ? "Предварительный матч "+match.position : "Раунд "+match.round+" · Матч "+match.position;
 const matchLine = (match: Match,pairs: Pair[]) => pairName(pairs,match.pair_one_id)+" — "+pairName(pairs,match.pair_two_id);
-const readScore = (text: string) => text.match(/^(\d{1,2})\s*[:–-]\s*(\d{1,2})$/)?.slice(1).map(Number);
+const readScore = (text: string) => text.trim().match(/^(\d{1,2})\s*[:–-]\s*(\d{1,2})$/)?.slice(1).map(Number);
 function paginate<T>(items: T[], command: Command): [T[], Button[]] {
   const last=Math.max(0,Math.ceil(items.length/pageSize)-1);
   const page=Math.max(0,Math.min(command.page??0,last));
@@ -234,10 +234,17 @@ export function telegramOrganiser(
       const rows:Button[][]=[];
       if(active&&match.status==="scheduled"&&match.pair_one_id&&match.pair_two_id)rows.push([["Начать матч",move("start")]]);
       if(active&&match.status==="live"){
-        names.forEach((name,index)=>rows.push([
-          ["+1 гейм · "+name,move("plus"+(index+1))],["+1 сет",make("reviewMove",{move:"setplus"+(index+1),side:index})],
-          ...((wins[index]??0)>0?[["−1 сет",make("reviewMove",{move:"setminus"+(index+1),side:index})] as Button]:[]),
-        ]));
+        names.forEach((name,index)=>{
+          const controls: Button[]=[["+1 гейм · "+name,move("plus"+(index+1))]];
+          const games=index===0?play.one:play.two;
+          if(games>0)controls.push(["−1 гейм · "+name,move("score",{
+            one:index===0?games-1:play.one, two:index===1?games-1:play.two,
+          })]);
+          rows.push(controls);
+          const setControls: Button[]=[["+1 сет · "+name,make("reviewMove",{move:"setplus"+(index+1),side:index})]];
+          if(wins[index]>0)setControls.push(["−1 сет · "+name,make("reviewMove",{move:"setminus"+(index+1),side:index})]);
+          rows.push(setControls);
+        });
         rows.push([["Ввести геймы",make("scoreInput",{mode:"score"})],["Ввести сеты",make("scoreInput",{mode:"setsscore"})]],
           [["Завершить сет",make("reviewMove",{move:"set"})],["Завершить матч",make("finish")]],
         );
