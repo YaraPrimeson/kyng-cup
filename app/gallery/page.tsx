@@ -171,7 +171,7 @@ type LoadState = "loading" | "ready" | "error";
 function AlbumPagination({ text, page, pages, onPageChange }: {
   text: Copy; page: number; pages: number; onPageChange: (page: number) => void;
 }) {
-  return <nav className="gallery-pagination" aria-label={text.page}>
+  return <nav className="gallery-pagination" aria-label={text.page} tabIndex={-1}>
     <button type="button" aria-label={text.previousPage} disabled={page <= 1} onClick={() => onPageChange(page - 1)}>‹</button>
     <label>{text.page}
       <select value={page} onChange={event => onPageChange(Number(event.target.value))}>
@@ -272,7 +272,7 @@ function AlbumPhotos({ album, text, language, basePath }: {
     if (nextPage === page) return;
     if (fromBottom) {
       controls.current?.scrollIntoView?.({ block: "start" });
-      controls.current?.querySelector<HTMLSelectElement>("nav select")?.focus({ preventScroll: true });
+      controls.current?.querySelector<HTMLElement>("nav")?.focus({ preventScroll: true });
     }
     setState("loading");
     setPage(nextPage);
