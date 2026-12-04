@@ -23,7 +23,7 @@ export function readTournamentDraft(userId: string): TournamentDraft | null {
       || typeof draft.slugEdited !== "boolean"
       || (draft.endDateEdited !== undefined && typeof draft.endDateEdited !== "boolean")
       || (draft.step !== undefined && (!Number.isInteger(draft.step) || draft.step < 0 || draft.step > 3))
-      || !["tennis", "padel"].includes(draft.sport) || !["draft", "published"].includes(draft.status)
+      || !["tennis", "padel"].includes(draft.sport) || !["draft", "published", "test"].includes(draft.status)
       || !["knockout", "group_knockout"].includes(draft.format)
       || !Number.isInteger(draft.groups) || draft.groups < 1 || draft.groups > 26
       || !Array.isArray(draft.pairs) || draft.pairs.length < 2 || draft.pairs.length > 64
