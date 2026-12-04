@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
@@ -10,6 +10,7 @@ test('guide hides content from guests and clears it on sign-out',async()=>{
  Object.assign(globalThis,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
  let user=null,listener,reads=0;
  globalThis.__guideClient={auth:{getUser:async()=>({data:{user}}),onAuthStateChange:cb=>{listener=cb;return {data:{subscription:{unsubscribe(){}}}}}},from(){reads++;return {select(){return this},eq(){return this},maybeSingle:async()=>({data:{content:{title:'Private guide',intro:'Example',path:'Admin',before:'Check',sections:[],note:'Help',caption:''},image_data:null}})}}};
+ await mkdir(path.resolve('tmp'),{recursive:true});
  const tmp=await mkdtemp(path.resolve('tmp/guide-'));
  let root;
  try{
