@@ -218,7 +218,8 @@ test("ships live bracket and protected tournament controls", async () => {
   assert.match(register, /submissionState === "success"/);
   assert.match(register, /registration-success/);
   assert.match(admin, /delete_tournament/);
-  assert.match(admin, /exactName: tournament\.name/);
+  assert.ok(admin.includes('if (!await confirm({ title: "Confirm permanent deletion"'));
+  assert.ok(admin.includes("p_confirmation_name: tournament.name"));
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /is_tournament_owner/);
   assert.match(migration, /activity_log/);

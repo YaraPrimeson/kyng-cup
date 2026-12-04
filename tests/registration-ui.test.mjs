@@ -14,7 +14,7 @@ const {createRoot}=await import('react-dom/client');
 let root,Register,LanguageProvider,temp,submissions,insertError,tournaments;
 const event={id:'sample-event',slug:'sample-event',name:'Sample Event',sport:'padel',status:'published',registration_status:'open',starts_at:'2099-01-01',ends_at:'2099-01-01'};
 before(async()=>{
-  globalThis.__registrationClient={rpc(...args){return globalThis.__repeatPayload(...args);},from(table){
+  globalThis.__registrationClient={auth:{onAuthStateChange(callback){callback('INITIAL_SESSION',null);return {data:{subscription:{unsubscribe(){}}}};}},rpc(...args){return globalThis.__repeatPayload(...args);},from(table){
     if(table==='tournaments'){const chain={select(){return chain;},in(){return chain;},order(){return Promise.resolve({data:tournaments,error:null});}};return chain;}
     assert.equal(table,'tournament_registrations');return {insert(payload){submissions.push(payload);return Promise.resolve({error:insertError});}};
   }};
@@ -152,4 +152,14 @@ test('validation starts on submit, focuses the missing level and allows correcti
   level.value = 'intermediate';
   await submit();
   assert.equal(submissions.length, 1);
+});
+
+test('guest cannot select a test tournament with a saved preview preference',async()=>{
+  tournaments=[event,{...event,id:'private',slug:'private',name:'Private preview',is_test:true}];
+  window.localStorage.setItem('kyng.preview.organiser','1');
+  window.history.replaceState({},'', '/register/?tournament=private');
+  await render();
+  const picker = document.querySelector('.registration-tournament-select select');
+  assert.deepEqual([...picker.options].map(option=>option.value),['',event.slug]);
+  assert.ok(document.querySelector('button[type="submit"]').disabled);
 });

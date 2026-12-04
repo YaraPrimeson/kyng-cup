@@ -6,7 +6,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {buildTournamentSetup} from '../lib/tournament-setup.ts';
 import {playerResults,playerPartners,playerCards,matchScore} from '../lib/player-results.ts';
-import {calculateStandings} from '../app/group-stage.ts';
+import {calculateStandings} from '../supabase/functions/telegram-bracket/group-stage.ts';
 import {renderResultCard} from '../lib/result-card-svg.ts';
 
 // A real PostgreSQL engine with the schema-only production catalog snapshot.
