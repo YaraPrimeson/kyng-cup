@@ -76,7 +76,7 @@ function PairRow({ pair, scores, winner, language }: { pair?: Pair; scores: numb
 const dateLocales: Record<Language, string> = { en: "en-GB", uk: "uk-UA", de: "de-DE", ru: "ru-RU" };
 
 function LiveBadge() {
-  return <b className="match-live-badge" lang="en" translate="no">LIVE</b>;
+  return <><i className="match-live-outline" aria-hidden="true" /><b className="match-live-badge" lang="en" translate="no">LIVE</b></>;
 }
 
 function MatchDetails({ match, language, group = false }: {
@@ -207,12 +207,55 @@ function BracketView({ mode }: { mode: ReturnType<typeof useAdminPreview> }) {
     setLoading(false);
   }, [preview, setStage, text.loadError, text.noBracket]);
 
-  useEffect(() => { const timer = window.setTimeout(() => void loadBracket(), 0); return () => window.clearTimeout(timer); }, [loadBracket]);
+  const tournamentId = tournament?.id;
+  const groupIdsKey = groups.map(group => group.id).join(",");
   useEffect(() => {
-    if (!tournament?.id) return;
-    const channel = supabase.channel(`public:${tournament.id}`).on("postgres_changes", { event: "*", schema: "public", table: "matches", filter: `tournament_id=eq.${tournament.id}` }, () => void loadBracket()).on("postgres_changes", { event: "*", schema: "public", table: "group_matches", filter: `tournament_id=eq.${tournament.id}` }, () => void loadBracket()).on("postgres_changes", { event: "*", schema: "public", table: "pairs", filter: `tournament_id=eq.${tournament.id}` }, () => void loadBracket()).on("postgres_changes", { event: "*", schema: "public", table: "tournaments", filter: `id=eq.${tournament.id}` }, () => void loadBracket()).subscribe();
-    return () => { void supabase.removeChannel(channel); };
-  }, [loadBracket, tournament?.id, tournament?.slug]);
+    let disposed = false;
+    let fetching = false;
+    let pending = false;
+    let connected = false;
+    let lastRefresh = 0;
+    async function refresh() {
+      if (disposed || document.visibilityState === "hidden") return;
+      if (fetching) { pending = true; return; }
+      fetching = true;
+      try {
+        do {
+          pending = false;
+          lastRefresh = Date.now();
+          await loadBracket();
+        } while (!disposed && pending);
+      } finally {
+        fetching = false;
+      }
+    }
+    const channel = tournamentId ? supabase.channel(`bracket:${tournamentId}`) : null;
+    if (channel) {
+      for (const table of ["matches", "group_matches", "pairs", "tournament_groups", "tournaments"]) {
+        const column = table === "tournaments" ? "id" : "tournament_id";
+        channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `${column}=eq.${tournamentId}` }, refresh);
+      }
+      if (groupIdsKey) channel.on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `group_id=in.(${groupIdsKey})` }, refresh);
+      channel.subscribe(status => {
+        connected = status === "SUBSCRIBED";
+        if (connected) void refresh();
+      });
+    }
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (!fetching && Date.now() - lastRefresh >= (connected ? 30000 : 5000)) void refresh();
+    }, 5000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      disposed = true;
+      requestNumber.current++;
+      window.clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [loadBracket, tournamentId, groupIdsKey]);
 
   const publicTournamentId = tournament?.id;
   useEffect(() => {
@@ -241,14 +284,14 @@ function BracketView({ mode }: { mode: ReturnType<typeof useAdminPreview> }) {
   function selectTournament(slug: string) {
     const next = tournaments.find((item) => item.slug === slug);
     const url = new URL(window.location.href); url.searchParams.set("tournament", slug); if (next) url.searchParams.set("sport", next.sport); window.history.replaceState({}, "", url);
-    setTournament(null); setLoading(true); setActiveRound(1); void loadBracket();
+    setTournament(null); setLoading(true); setActiveRound(1); if (!tournamentId) void loadBracket();
   }
 
   const { active, archive } = bracketTournamentLists(tournaments);
   const hasAnotherTournament = [...active, ...archive].some((item) => item.slug !== tournament?.slug);
 
   return <main className="bracket-page">
-    <section className="bracket-intro"><div><p className="eyebrow">Live tournament experience</p><h1>{text.headingA}<br />{text.headingB}<span className="accent-dot">.</span></h1></div><div className="bracket-summary"><PreviewToggle preview={mode} language={language} /><span className={`live-indicator${tournament?.status === "live" ? " is-live" : ""}`}><i /> {tournament?.status === "live" ? "Live updates" : "Tournament schedule"}</span><strong>{tournament?.name ?? "KYNG CUP"}{tournament?.is_test && ` · ${previewLabels[language].test}`}</strong><span>{tournament?.location ?? text.locationTba} · {tournament?.participant_count ?? tournament?.bracket_size ?? 16} {text.pairs}</span>{tournament && albumTournamentId === tournament.id && <a className="bracket-link" href={galleryAlbumHref(tournament.slug, basePath)}>{({ en: "View tournament photos", uk: "Фото турніру", de: "Turnierfotos ansehen", ru: "Фото турнира" })[language]}</a>}{hasAnotherTournament && <TournamentPicker active={active} archive={archive} currentSlug={tournament?.slug} language={language} onSelect={selectTournament} />}</div></section>
+    <section className="bracket-intro"><div><p className="eyebrow">Live tournament experience</p><h1>{text.headingA}<br />{text.headingB}<span className="accent-dot">.</span></h1></div><div className="bracket-summary"><PreviewToggle preview={mode} language={language} /><span className={`live-indicator${tournament ? " is-live" : ""}`}><i /> {tournament ? ({ en: "Automatic score updates", uk: "Рахунок оновлюється автоматично", ru: "Счёт обновляется автоматически", de: "Automatische Spielstandaktualisierung" })[language] : "Tournament schedule"}</span><strong>{tournament?.name ?? "KYNG CUP"}{tournament?.is_test && ` · ${previewLabels[language].test}`}</strong><span>{tournament?.location ?? text.locationTba} · {tournament?.participant_count ?? tournament?.bracket_size ?? 16} {text.pairs}</span>{tournament && albumTournamentId === tournament.id && <a className="bracket-link" href={galleryAlbumHref(tournament.slug, basePath)}>{({ en: "View tournament photos", uk: "Фото турніру", de: "Turnierfotos ansehen", ru: "Фото турнира" })[language]}</a>}{hasAnotherTournament && <TournamentPicker active={active} archive={archive} currentSlug={tournament?.slug} language={language} onSelect={selectTournament} />}</div></section>
     {!loading && !error && champion && <section className="champion-banner"><span>Champion</span><div><strong>{champion.name}</strong><small>{champion.player_one} · {champion.player_two}</small></div><b>KYNG CUP</b></section>}
     {loading ? <div className="bracket-state" role="status" aria-live="polite">Loading the draw…</div> : error ? <div className="bracket-state is-error" role="alert">{error}</div> : <>
       {tournament?.format === "group_knockout" && <nav className="stage-tabs" aria-label="Tournament stages"><button type="button" className={stage === "groups" ? "is-active" : ""} onClick={() => setStage("groups")}>{text.groups}</button><button type="button" className={stage === "playoffs" ? "is-active" : ""} onClick={() => setStage("playoffs")}>{text.playoffs}</button><button type="button" className={stage === "basement" ? "is-active basement-tab" : "basement-tab"} onClick={() => setStage("basement")}>{basementCopy[language].tab}</button></nav>}

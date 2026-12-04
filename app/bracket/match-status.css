@@ -5,23 +5,41 @@
 .group-match-row.status-live {
   position: relative;
   margin-top: 6px;
-  border: 1px solid var(--forest);
+  border: 2px solid transparent;
 }
 
-.bracket-match.status-live {
-  border-color: var(--forest);
+.bracket-page .bracket-match.status-live {
+  border: 2px solid transparent;
+}
+
+.status-live {
+  --live-label-width: 48px;
+  --live-label-right: 18px;
+}
+
+.match-live-outline {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--forest);
+  border-radius: inherit;
+  pointer-events: none;
+  clip-path: polygon(0 0, calc(100% - var(--live-label-right) - var(--live-label-width)) 0,
+    calc(100% - var(--live-label-right) - var(--live-label-width)) 2px,
+    calc(100% - var(--live-label-right)) 2px, calc(100% - var(--live-label-right)) 0,
+    100% 0, 100% 100%, 0 100%);
 }
 
 .match-live-badge {
   position: absolute;
   top: -1px;
-  right: 18px;
+  right: calc(var(--live-label-right) - 2px);
   transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 6px;
-  background: inherit;
+  width: var(--live-label-width);
+  justify-content: center;
+  background: transparent;
   color: var(--forest);
   font: 700 10px/1.2 system-ui, sans-serif;
   letter-spacing: .08em;
