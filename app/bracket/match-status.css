@@ -1,0 +1,40 @@
+.group-match-row > span > span {
+  display: block;
+}
+
+.group-match-row.status-live {
+  position: relative;
+  margin-top: 6px;
+  border: 1px solid var(--forest);
+}
+
+.bracket-match.status-live {
+  border-color: var(--forest);
+}
+
+.match-live-badge {
+  position: absolute;
+  top: -1px;
+  right: 18px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  background: inherit;
+  color: var(--forest);
+  font: 700 10px/1.2 system-ui, sans-serif;
+  letter-spacing: .08em;
+}
+
+.match-live-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bracket-match.status-live .match-meta strong {
+  color: var(--forest);
+}

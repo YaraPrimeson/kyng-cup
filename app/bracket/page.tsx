@@ -1,5 +1,6 @@
 "use client";
 
+import "./match-status.css";
 import { usePathname } from "next/navigation";
 import { siteBasePath } from "@/lib/player-account";
 import { knockoutPlan } from "@/lib/knockout";
@@ -35,10 +36,10 @@ type Pair = { id: string; name: string; player_one: string; player_two: string; 
 type Match = { next_match_id: string | null; next_slot: number | null; bracket_kind: "playoffs" | "basement"; id: string; round: number; position: number; pair_one_id: string | null; pair_two_id: string | null; pair_one_sets: number[]; pair_two_sets: number[]; awarded_sets?: number[]; winner_id: string | null; status: "scheduled" | "live" | "completed"; court: string | null; scheduled_at: string | null };
 
 const bracketCopy = {
-  en: { headingA: "Tournament", headingB: "bracket", groups: "Group stage", playoffs: "Playoffs", qualified: "Qualifies", played: "P", won: "W", lost: "L", sets: "Sets", games: "Games", points: "Pts", decided: "To be decided", previousWinner: "Winner of previous match", scheduleTba: "Schedule TBA", courtTba: "Court TBA", final: "Final", live: "Live", scheduled: "Scheduled", locationTba: "Location TBA", pairs: "doubles pairs", previous: "Previous", next: "Next", noBracket: "No published tournament bracket is available yet.", loadError: "The latest match data could not be loaded." },
-  uk: { headingA: "Турнірна", headingB: "сітка", groups: "Груповий етап", playoffs: "Плей-оф", qualified: "Виходить", played: "І", won: "В", lost: "П", sets: "Сети", games: "Гейми", points: "Очки", decided: "Ще не визначено", previousWinner: "Переможець попереднього матчу", scheduleTba: "Розклад уточнюється", courtTba: "Корт уточнюється", final: "Фінал", live: "Наживо", scheduled: "Заплановано", locationTba: "Локація уточнюється", pairs: "пар", previous: "Назад", next: "Далі", noBracket: "Опублікованої турнірної сітки поки немає.", loadError: "Не вдалося завантажити актуальні дані матчів." },
-  de: { headingA: "Turnier-", headingB: "baum", groups: "Gruppenphase", playoffs: "K.-o.-Runde", qualified: "Qualifiziert", played: "Sp", won: "S", lost: "N", sets: "Sätze", games: "Spiele", points: "Pkt", decided: "Noch offen", previousWinner: "Sieger des vorherigen Matches", scheduleTba: "Zeitplan folgt", courtTba: "Court folgt", final: "Finale", live: "Live", scheduled: "Geplant", locationTba: "Ort folgt", pairs: "Doppelpaare", previous: "Zurück", next: "Weiter", noBracket: "Noch kein veröffentlichter Turnierbaum verfügbar.", loadError: "Die aktuellen Matchdaten konnten nicht geladen werden." },
-  ru: { headingA: "Турнирная", headingB: "сетка", groups: "Групповой этап", playoffs: "Плей-офф", qualified: "Выходит", played: "И", won: "В", lost: "П", sets: "Сеты", games: "Геймы", points: "Очки", decided: "Ещё не определено", previousWinner: "Победитель предыдущего матча", scheduleTba: "Расписание уточняется", courtTba: "Корт уточняется", final: "Финал", live: "В эфире", scheduled: "Запланирован", locationTba: "Локация уточняется", pairs: "пар", previous: "Назад", next: "Далее", noBracket: "Опубликованной турнирной сетки пока нет.", loadError: "Не удалось загрузить актуальные данные матчей." },
+  en: { headingA: "Tournament", headingB: "bracket", groups: "Group stage", playoffs: "Playoffs", qualified: "Qualifies", played: "P", won: "W", lost: "L", sets: "Sets", games: "Games", points: "Pts", decided: "To be decided", previousWinner: "Winner of previous match", scheduleTba: "Schedule TBA", courtTba: "Court TBA", finished: "Match finished", live: "Match in progress", scheduled: "Scheduled", locationTba: "Location TBA", pairs: "doubles pairs", previous: "Previous", next: "Next", noBracket: "No published tournament bracket is available yet.", loadError: "The latest match data could not be loaded." },
+  uk: { headingA: "Турнірна", headingB: "сітка", groups: "Груповий етап", playoffs: "Плей-оф", qualified: "Виходить", played: "І", won: "В", lost: "П", sets: "Сети", games: "Гейми", points: "Очки", decided: "Ще не визначено", previousWinner: "Переможець попереднього матчу", scheduleTba: "Розклад уточнюється", courtTba: "Корт уточнюється", finished: "Матч закінчився", live: "Матч у прямому ефірі", scheduled: "Заплановано", locationTba: "Локація уточнюється", pairs: "пар", previous: "Назад", next: "Далі", noBracket: "Опублікованої турнірної сітки поки немає.", loadError: "Не вдалося завантажити актуальні дані матчів." },
+  de: { headingA: "Turnier-", headingB: "baum", groups: "Gruppenphase", playoffs: "K.-o.-Runde", qualified: "Qualifiziert", played: "Sp", won: "S", lost: "N", sets: "Sätze", games: "Spiele", points: "Pkt", decided: "Noch offen", previousWinner: "Sieger des vorherigen Matches", scheduleTba: "Zeitplan folgt", courtTba: "Court folgt", finished: "Spiel beendet", live: "Spiel läuft", scheduled: "Geplant", locationTba: "Ort folgt", pairs: "Doppelpaare", previous: "Zurück", next: "Weiter", noBracket: "Noch kein veröffentlichter Turnierbaum verfügbar.", loadError: "Die aktuellen Matchdaten konnten nicht geladen werden." },
+  ru: { headingA: "Турнирная", headingB: "сетка", groups: "Групповой этап", playoffs: "Плей-офф", qualified: "Выходит", played: "И", won: "В", lost: "П", sets: "Сеты", games: "Геймы", points: "Очки", decided: "Ещё не определено", previousWinner: "Победитель предыдущего матча", scheduleTba: "Расписание уточняется", courtTba: "Корт уточняется", finished: "Матч завершён", live: "Матч в эфире", scheduled: "Запланирован", locationTba: "Локация уточняется", pairs: "пар", previous: "Назад", next: "Далее", noBracket: "Опубликованной турнирной сетки пока нет.", loadError: "Не удалось загрузить актуальные данные матчей." },
 } as const;
 
 const basementCopy = {
@@ -74,12 +75,28 @@ function PairRow({ pair, scores, winner, language }: { pair?: Pair; scores: numb
 
 const dateLocales: Record<Language, string> = { en: "en-GB", uk: "uk-UA", de: "de-DE", ru: "ru-RU" };
 
+function LiveBadge() {
+  return <b className="match-live-badge" lang="en" translate="no">LIVE</b>;
+}
+
+function MatchDetails({ match, language, group = false }: {
+  match: Pick<Match, "status" | "scheduled_at" | "court">; language: Language; group?: boolean;
+}) {
+  const text = bracketCopy[language];
+  const scheduled = match.status === "scheduled";
+  const date = match.scheduled_at
+    ? new Intl.DateTimeFormat(dateLocales[language], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(match.scheduled_at))
+    : scheduled ? text.scheduleTba : null;
+  const court = match.court?.trim() || (scheduled ? text.courtTba : null);
+  const status = scheduled ? (group ? null : text.scheduled) : match.status === "live" ? text.live : text.finished;
+  if (group) return <span>{status && <span>{status}</span>}{date && <span>{date}</span>}{court && <small>{court}</small>}</span>;
+  return <div className="match-meta">{date && <span>{date}</span>}{court && <span>{court}</span>}<strong>{status}</strong></div>;
+}
+
 function MatchCard({ match, pairMap, language }: { match: Match; pairMap: Map<string, Pair>; language: Language }) {
   const pairOne = match.pair_one_id ? pairMap.get(match.pair_one_id) : undefined;
   const pairTwo = match.pair_two_id ? pairMap.get(match.pair_two_id) : undefined;
-  const text = bracketCopy[language];
-  const date = match.scheduled_at ? new Intl.DateTimeFormat(dateLocales[language], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(match.scheduled_at)) : text.scheduleTba;
-  return <article className={`bracket-match status-${match.status}`}><span className="match-connector" aria-hidden="true" /><div className="match-meta"><span>{date}</span><span>{match.court ?? text.courtTba}</span><strong>{match.status === "completed" ? text.final : match.status === "live" ? text.live : text.scheduled}</strong></div><PairRow pair={pairOne} scores={match.pair_one_sets} winner={match.winner_id === match.pair_one_id && !!match.winner_id} language={language} /><PairRow pair={pairTwo} scores={match.pair_two_sets} winner={match.winner_id === match.pair_two_id && !!match.winner_id} language={language} /></article>;
+  return <article className={`bracket-match status-${match.status}`}><span className="match-connector" aria-hidden="true" />{match.status === "live" && <LiveBadge />}<MatchDetails match={match} language={language} /><PairRow pair={pairOne} scores={match.pair_one_sets} winner={match.winner_id === match.pair_one_id && !!match.winner_id} language={language} /><PairRow pair={pairTwo} scores={match.pair_two_sets} winner={match.winner_id === match.pair_two_id && !!match.winner_id} language={language} /></article>;
 }
 
 function PublicGroupStage({ groups, members, matches, pairMap, language }: { groups: TournamentGroup[]; members: GroupMember[]; matches: GroupMatch[]; pairMap: Map<string, Pair>; language: Language }) {
@@ -96,7 +113,7 @@ function PublicGroupStage({ groups, members, matches, pairMap, language }: { gro
       return <article className={`${visibleGroups.includes(group) ? "is-active" : ""}`} key={group.id}>
         <header><span>Group</span><h2>{group.code}</h2></header>
         <div className="group-table-scroll"><table><thead><tr><th>#</th><th>Pair</th><th>{text.played}</th><th>{text.won}</th><th>{text.lost}</th><th>{text.sets}</th><th>{text.games}</th><th>{text.points}</th></tr></thead><tbody>{standings.map((row) => { const pair = pairMap.get(row.pairId); const qualifies = row.place <= group.qualify_count; return <tr className={qualifies ? "is-qualified" : ""} key={row.pairId}><td><b>{row.place}</b></td><td><strong>{pair?.name}</strong><small>{pair?.player_one} · {pair?.player_two}</small>{qualifies && groupCompleted && <em>{text.qualified}</em>}</td><td>{row.played}</td><td>{row.won}</td><td>{row.lost}</td><td>{row.setsFor}:{row.setsAgainst}</td><td>{row.gamesFor}:{row.gamesAgainst}</td><td><b>{row.points}</b></td></tr>; })}</tbody></table></div>
-        <div className="group-match-list">{groupMatches.map((match) => { const one = pairMap.get(match.pair_one_id); const two = pairMap.get(match.pair_two_id); const date = match.scheduled_at ? new Intl.DateTimeFormat(dateLocales[language], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(match.scheduled_at)) : text.scheduleTba; return <div className={`group-match-row status-${match.status}`} key={match.id}><span>{date}<small>{match.court ?? text.courtTba}</small></span><strong>{one?.name}<i>{match.pair_one_sets.length ? match.pair_one_sets.join(" · ") : "—"}</i></strong><strong>{two?.name}<i>{match.pair_two_sets.length ? match.pair_two_sets.join(" · ") : "—"}</i></strong></div>; })}</div>
+        <div className="group-match-list">{groupMatches.map((match) => { const one = pairMap.get(match.pair_one_id); const two = pairMap.get(match.pair_two_id); return <div className={`group-match-row status-${match.status}`} key={match.id}>{match.status === "live" && <LiveBadge />}<MatchDetails match={match} language={language} group /><strong>{one?.name}<i>{match.pair_one_sets.length ? match.pair_one_sets.join(" · ") : "—"}</i></strong><strong>{two?.name}<i>{match.pair_two_sets.length ? match.pair_two_sets.join(" · ") : "—"}</i></strong></div>; })}</div>
       </article>;
     })}</div>
   </section>;
