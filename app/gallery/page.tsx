@@ -1,7 +1,7 @@
 "use client";
 
 import Skeleton from "@mui/material/Skeleton";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { siteBasePath } from "@/lib/player-account";
 import { type Sport, visibleSports } from "@/lib/sports";
@@ -199,7 +199,8 @@ function AlbumPhotos({ album, text, language, basePath }: {
   const viewerSession = useRef<AbortController | null>(null);
   const pendingViewerPages = useRef(new Map<number, ReturnType<typeof getAlbumPhotos>>());
   const viewerMoving = useRef(false);
-  const controls = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const scrollToPhotos = useRef(false);
   const offset = (page - 1) * pageSize;
   const pages = Math.max(1, Math.ceil((count ?? 0) / pageSize));
   const placeholderCount = count === null ? 4 : Math.max(0, Math.min(pageSize, count - offset));
@@ -268,12 +269,16 @@ function AlbumPhotos({ album, text, language, basePath }: {
     }
   }, [loadViewerPage, missingPages]);
 
-  function changePage(nextPage: number, fromBottom = false) {
+  useLayoutEffect(() => {
+    if (state !== "ready" || !scrollToPhotos.current) return;
+    scrollToPhotos.current = false;
+    grid.current?.querySelector("button")?.focus({ preventScroll: true });
+    grid.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }, [state, page]);
+
+  function changePage(nextPage: number) {
     if (nextPage === page) return;
-    if (fromBottom) {
-      controls.current?.scrollIntoView?.({ block: "start" });
-      controls.current?.querySelector<HTMLElement>("nav")?.focus({ preventScroll: true });
-    }
+    scrollToPhotos.current = true;
     setState("loading");
     setPage(nextPage);
   }
@@ -335,7 +340,7 @@ function AlbumPhotos({ album, text, language, basePath }: {
       </div>
       {album.has_public_bracket && <a className="gallery-text-link gallery-results" href={`${basePath}/bracket/?${new URLSearchParams({ tournament: album.slug, sport: album.sport })}`}>{text.results}</a>}
     </div>
-    {count !== null && count > photoPageSizes[0] && <div className="gallery-photo-controls" ref={controls}>
+    {count !== null && count > photoPageSizes[0] && <div className="gallery-photo-controls">
       <label>{text.perPage}
         <select value={pageSize} onChange={event => {
           setState("loading");
@@ -349,7 +354,7 @@ function AlbumPhotos({ album, text, language, basePath }: {
     </div>}
     {state === "loading" && <PhotoGridSkeleton count={placeholderCount} text={text} />}
     {state === "ready" && count !== null && photoIds.length > 0 && <>
-      <div className="gallery-photo-grid">{photoIds.map((id, index) =>
+      <div className="gallery-photo-grid" ref={grid} style={{ scrollMarginTop: 100 }}>{photoIds.map((id, index) =>
         <button type="button" key={id} className="gallery-photo"
           aria-label={`${name} · ${text.photos} ${offset + index + 1}`} aria-haspopup="dialog" onClick={event => {
             viewerSession.current = new AbortController();
@@ -359,7 +364,7 @@ function AlbumPhotos({ album, text, language, basePath }: {
         </button>
       )}</div>
       {pages > 1 && <div className="gallery-photo-footer">
-        <AlbumPagination text={text} page={page} pages={pages} onPageChange={nextPage => changePage(nextPage, true)} />
+        <AlbumPagination text={text} page={page} pages={pages} onPageChange={changePage} />
       </div>}
     </>}
     {state === "ready" && photoIds.length === 0 && <p className="gallery-status">{text.noPhotos}</p>}
