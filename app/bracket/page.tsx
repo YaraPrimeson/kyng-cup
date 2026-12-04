@@ -5,6 +5,7 @@ import { siteBasePath } from "@/lib/player-account";
 import { knockoutPlan } from "@/lib/knockout";
 import KnockoutBoard from "../knockout-board";
 import { galleryAlbumHref, hasPublicAlbum } from "../gallery/public-gallery";
+import { PreviewToggle, previewLabels, useAdminPreview } from "../admin-preview";
 import TournamentPicker from "./tournament-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { visibleSportItems } from "@/lib/sports";
@@ -16,6 +17,7 @@ import { calculateStandings, GroupMatch, GroupMember, TournamentGroup } from "..
 type Sport = "tennis" | "padel";
 
 type Tournament = {
+  is_test?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -126,6 +128,12 @@ function BasementKing({ groups, members, matches, games, pairMap, language }: { 
 }
 
 export default function BracketPage() {
+  const preview = useAdminPreview();
+  return <BracketView key={String(preview.enabled)} mode={preview} />;
+}
+
+function BracketView({ mode }: { mode: ReturnType<typeof useAdminPreview> }) {
+  const preview = mode.enabled;
   const pathname = usePathname();
   const basePath = siteBasePath(pathname);
   const { language } = useLanguage();
@@ -148,11 +156,11 @@ export default function BracketPage() {
   const loadBracket = useCallback(async () => {
     const request = ++requestNumber.current;
     const params = new URLSearchParams(window.location.search);
-    const tournamentResult = await supabase.from("tournaments").select("id,slug,name,sport,location,starts_at,ends_at,bracket_size,format,participant_count,status").in("status", ["published", "live", "completed"]);
+    const tournamentResult = await supabase.from("tournaments").select("id,slug,name,sport,location,starts_at,ends_at,bracket_size,format,participant_count,status,is_test").in("status", ["published", "live", "completed"]);
     if (request !== requestNumber.current) return;
     if (tournamentResult.error) { setError(text.noBracket); setLoading(false); return; }
 
-    const available = visibleSportItems((tournamentResult.data ?? []) as Tournament[]);
+    const available = visibleSportItems((tournamentResult.data ?? []) as Tournament[]).filter(item => preview || !item.is_test);
     const { active, archive } = bracketTournamentLists(available);
     const sport = params.get("sport");
     const scheduled = active.filter((item) => item.status === "live" || item.starts_at || item.ends_at);
@@ -183,7 +191,7 @@ export default function BracketPage() {
     if (pairsResult.error || matchesResult.error || groupsResult.error || membersResult.error || groupMatchesResult.error) setError(text.loadError);
     else { setTournament(current); setPairs((pairsResult.data ?? []) as Pair[]); setMatches((matchesResult.data ?? []) as Match[]); setGroups((groupsResult.data ?? []) as TournamentGroup[]); setGroupMembers((membersResult.data ?? []) as GroupMember[]); setGroupMatches((groupMatchesResult.data ?? []) as GroupMatch[]); if (displayedTournament.current !== current.id) { setStage(current.format === "group_knockout" && !(matchesResult.data ?? []).some((match) => (match.round === 0 || match.round === 1) && match.pair_one_id && match.bracket_kind !== "basement") ? "groups" : "playoffs"); displayedTournament.current = current.id; } setError(null); }
     setLoading(false);
-  }, [setStage, text.loadError, text.noBracket]);
+  }, [preview, setStage, text.loadError, text.noBracket]);
 
   useEffect(() => { const timer = window.setTimeout(() => void loadBracket(), 0); return () => window.clearTimeout(timer); }, [loadBracket]);
   useEffect(() => {
@@ -226,7 +234,7 @@ export default function BracketPage() {
   const hasAnotherTournament = [...active, ...archive].some((item) => item.slug !== tournament?.slug);
 
   return <main className="bracket-page">
-    <section className="bracket-intro"><div><p className="eyebrow">Live tournament experience</p><h1>{text.headingA}<br />{text.headingB}<span className="accent-dot">.</span></h1></div><div className="bracket-summary"><span className={`live-indicator${tournament?.status === "live" ? " is-live" : ""}`}><i /> {tournament?.status === "live" ? "Live updates" : "Tournament schedule"}</span><strong>{tournament?.name ?? "KYNG CUP"}</strong><span>{tournament?.location ?? text.locationTba} · {tournament?.participant_count ?? tournament?.bracket_size ?? 16} {text.pairs}</span>{tournament && albumTournamentId === tournament.id && <a className="bracket-link" href={galleryAlbumHref(tournament.slug, basePath)}>{({ en: "View tournament photos", uk: "Фото турніру", de: "Turnierfotos ansehen", ru: "Фото турнира" })[language]}</a>}{hasAnotherTournament && <TournamentPicker active={active} archive={archive} currentSlug={tournament?.slug} language={language} onSelect={selectTournament} />}</div></section>
+    <section className="bracket-intro"><div><p className="eyebrow">Live tournament experience</p><h1>{text.headingA}<br />{text.headingB}<span className="accent-dot">.</span></h1></div><div className="bracket-summary"><PreviewToggle preview={mode} language={language} /><span className={`live-indicator${tournament?.status === "live" ? " is-live" : ""}`}><i /> {tournament?.status === "live" ? "Live updates" : "Tournament schedule"}</span><strong>{tournament?.name ?? "KYNG CUP"}{tournament?.is_test && ` · ${previewLabels[language].test}`}</strong><span>{tournament?.location ?? text.locationTba} · {tournament?.participant_count ?? tournament?.bracket_size ?? 16} {text.pairs}</span>{tournament && albumTournamentId === tournament.id && <a className="bracket-link" href={galleryAlbumHref(tournament.slug, basePath)}>{({ en: "View tournament photos", uk: "Фото турніру", de: "Turnierfotos ansehen", ru: "Фото турнира" })[language]}</a>}{hasAnotherTournament && <TournamentPicker active={active} archive={archive} currentSlug={tournament?.slug} language={language} onSelect={selectTournament} />}</div></section>
     {!loading && !error && champion && <section className="champion-banner"><span>Champion</span><div><strong>{champion.name}</strong><small>{champion.player_one} · {champion.player_two}</small></div><b>KYNG CUP</b></section>}
     {loading ? <div className="bracket-state" role="status" aria-live="polite">Loading the draw…</div> : error ? <div className="bracket-state is-error" role="alert">{error}</div> : <>
       {tournament?.format === "group_knockout" && <nav className="stage-tabs" aria-label="Tournament stages"><button type="button" className={stage === "groups" ? "is-active" : ""} onClick={() => setStage("groups")}>{text.groups}</button><button type="button" className={stage === "playoffs" ? "is-active" : ""} onClick={() => setStage("playoffs")}>{text.playoffs}</button><button type="button" className={stage === "basement" ? "is-active basement-tab" : "basement-tab"} onClick={() => setStage("basement")}>{basementCopy[language].tab}</button></nav>}

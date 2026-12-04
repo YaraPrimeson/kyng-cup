@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { visibleSportItems } from "@/lib/sports";
+import { useAdminPreview } from "../admin-preview";
 import { acceptsRegistration, viennaDate } from "@/lib/tournament-schedule";
 import { supabase } from "@/lib/supabase";
 import { Language, useLanguage } from "../i18n";
@@ -24,6 +25,7 @@ type Tournament = {
   starts_at: string | null;
   ends_at: string | null;
   status: "published" | "live";
+  is_test?: boolean;
   registration_status: RegistrationStatus;
 };
 
@@ -143,11 +145,12 @@ export default function RegisterPage() {
   const [repeatState, setRepeatState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const repeatText = repeatCopy[language];
 
+  const preview = useAdminPreview();
   const loadTournaments = useCallback(async () => {
-    const result = await supabase.from("tournaments").select("id,slug,name,sport,location,format_description,prize_pool,starts_at,ends_at,status,registration_status").in("status", ["published", "live"]).in("registration_status", ["open", "waitlist"]).order("starts_at", { ascending: true, nullsFirst: false });
+    const result = await supabase.from("tournaments").select("id,slug,name,sport,location,format_description,prize_pool,starts_at,ends_at,status,registration_status,is_test").in("status", ["published", "live"]).in("registration_status", ["open", "waitlist"]).order("starts_at", { ascending: true, nullsFirst: false });
     if (result.error) { setLoadError(true); setLoading(false); return; }
     const today = viennaDate(new Date());
-    const available = visibleSportItems((result.data ?? []) as Tournament[]).filter(item => acceptsRegistration(item, today));
+    const available = visibleSportItems((result.data ?? []) as Tournament[]).filter(item => (preview.enabled || !item.is_test) && acceptsRegistration(item, today));
     const params = new URLSearchParams(window.location.search);
     const repeat = params.get("repeat") ?? "";
     setRepeatId(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(repeat) ? repeat : "");
@@ -164,14 +167,14 @@ export default function RegisterPage() {
     setSelectedSlug(chosen?.slug ?? "");
     setLoadError(false);
     setLoading(false);
-  }, []);
+  }, [preview.enabled]);
 
   useEffect(() => {
     formOpenedAt.current = Date.now();
     const timer = window.setTimeout(() => { void loadTournaments(); }, 0);
     return () => window.clearTimeout(timer);
   }, [loadTournaments]);
-  const tournament = tournaments.find(item => item.slug === selectedSlug) ?? null;
+  const tournament = tournaments.find(item => item.slug === selectedSlug && (preview.enabled || !item.is_test)) ?? null;
 
   async function fillFromPrevious() {
     const form = formRef.current;

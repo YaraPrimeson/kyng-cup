@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { PreviewToggle, previewLabels, useAdminPreview } from "./admin-preview";
 import { usePathname } from "next/navigation";
 import { isSportVisible } from "@/lib/sports";
 import SiteFooter from "./site-footer";
@@ -26,8 +28,12 @@ export default function Home() {
   const basePath = pathname.startsWith("/kyng-cup") ? "/kyng-cup" : "";
   const { language } = useLanguage();
   const c = { ...copy[language], ...(!isSportVisible("tennis") ? padelCopy[language] : {}) };
-  const { tournaments, loading } = usePublicTournaments();
-  const featured = selectUpcomingTournaments(tournaments);
+  const preview = useAdminPreview();
+  const [selected, select] = useState("");
+  const { tournaments, loading } = usePublicTournaments(preview.enabled);
+  const tests = tournaments.filter(item => item.is_test);
+  const chosen = preview.enabled && tests.find(item => item.id === selected);
+  const featured = chosen ? [chosen] : selectUpcomingTournaments(tournaments.filter(item => !item.is_test));
   const tournamentYear = featured.find((item) => item.starts_at)?.starts_at
     ? new Intl.DateTimeFormat("en", { timeZone: "Europe/Vienna", year: "numeric" }).format(new Date(featured.find((item) => item.starts_at)!.starts_at!))
     : null;
@@ -37,8 +43,10 @@ export default function Home() {
       <div className="home-ball-copy"><p className="eyebrow">{c.eyebrow} · Vienna</p><h1 id="home-hero-title">{c.title}</h1><div className="home-ball-intro"><p>{c.intro}</p><a href="#home-dates-title">{({ en: "Explore tournaments", uk: "Найближчі турніри", de: "Turniere entdecken", ru: "Ближайшие турниры" })[language]}</a></div></div>
       <div className="home-ball-footer"><span>KYNG CUP{tournamentYear ? ` · ${tournamentYear}` : ""} · VIENNA</span><span>{({ en: "Move the cursor · Drag to spin", uk: "Рухайте курсором · Потягніть м’яч", de: "Cursor bewegen · Zum Drehen ziehen", ru: "Двигайте курсором · Потяните мяч" })[language]}</span></div>
     </section>
-    <section className="home-dates" aria-labelledby="home-dates-title"><div className="section-index"><span>01</span><span>{loading ? c.datesLabel : formatTournamentMonth(featured, language)}</span></div><div className="home-dates__intro"><h2 id="home-dates-title">{c.datesTitle.split(". ").map((line, index, lines) => <span key={line}>{line}{index < lines.length - 1 ? "." : ""}</span>)}</h2><p>{c.datesIntro}</p></div><div className="home-dates__events">
-      {featured.map((tournament) => <a href={`${basePath}/upcoming-tournaments/#${tournament.sport}-${tournament.slug}`} key={tournament.id}><span>{tournament.name}</span><strong>{formatTournamentDate(tournament, language)}</strong><small>{c.details}</small></a>)}
+    <section className="home-dates" aria-labelledby="home-dates-title"><div className="section-index"><span>01</span><span>{loading ? c.datesLabel : formatTournamentMonth(featured, language)}</span></div><div className="home-dates__intro"><h2 id="home-dates-title">{c.datesTitle.split(". ").map((line, index, lines) => <span key={line}>{line}{index < lines.length - 1 ? "." : ""}</span>)}</h2><p>{c.datesIntro}</p></div><PreviewToggle preview={preview} language={language} />
+      {preview.enabled && <label>{previewLabels[language].test} <select value={selected} onChange={event => select(event.target.value)}><option value="">{previewLabels[language].all}</option>{tests.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+      <div className="home-dates__events">
+      {featured.map((tournament) => <a href={tournament.is_test ? `${basePath}/bracket/?tournament=${encodeURIComponent(tournament.slug)}` : `${basePath}/upcoming-tournaments/#${tournament.sport}-${tournament.slug}`} key={tournament.id}><span>{tournament.name}</span><strong>{formatTournamentDate(tournament, language)}</strong><small>{c.details}</small></a>)}
     </div></section>
     <section className="universal-about"><div className="section-index"><span>02</span><span>{c.aboutLabel}</span></div><div><h2>{c.aboutTitle}</h2><p>{c.aboutText}</p></div></section>
     <section className="sport-choice"><div className="section-index"><span>03</span><span>{c.choose}</span></div><h2>{c.chooseTitle}</h2><div className="sport-choice-grid">

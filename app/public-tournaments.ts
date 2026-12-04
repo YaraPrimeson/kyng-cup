@@ -16,6 +16,7 @@ export type PublicTournament = {
   ends_at: string | null;
   status: "published" | "live";
   registration_status: "open" | "waitlist" | "closed";
+  is_test?: boolean;
   prize_pool: string | null;
 };
 
@@ -26,7 +27,7 @@ const locales: Record<Language, string> = {
   ru: "ru-RU",
 };
 
-export function usePublicTournaments() {
+export function usePublicTournaments(includeTests = false) {
   const [tournaments, setTournaments] = useState<PublicTournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -34,7 +35,7 @@ export function usePublicTournaments() {
   const load = useCallback(async () => {
     const result = await supabase
       .from("tournaments")
-      .select("id,slug,name,sport,location,starts_at,ends_at,status,registration_status,prize_pool")
+      .select("id,slug,name,sport,location,starts_at,ends_at,status,registration_status,prize_pool,is_test")
       .in("sport", visibleSports)
       .in("status", ["published", "live"])
       .order("starts_at", { ascending: true, nullsFirst: false });
@@ -57,7 +58,7 @@ export function usePublicTournaments() {
     return () => { void supabase.removeChannel(channel); };
   }, [load]);
 
-  return { tournaments, loading, error };
+  return { tournaments: tournaments.filter(item => includeTests || !item.is_test), loading, error };
 }
 
 export function selectUpcomingTournaments(tournaments: PublicTournament[], now = new Date()) {

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, type KeyboardEvent } from "react";
+import { previewLabels } from "../admin-preview";
 import type { Language } from "../i18n";
 import { formatTournamentDate } from "../public-tournaments";
 
 type Choice = Parameters<typeof formatTournamentDate>[0] & {
   id: string;
+  is_test?: boolean;
   slug: string;
   name: string;
   status: "published" | "live" | "completed";
@@ -66,7 +68,7 @@ export default function TournamentPicker({ active, archive, currentSlug, languag
         closePicker();
         if (item.slug !== currentSlug) onSelect(item.slug);
       }}>
-        {date !== "—" && <span>{date} · </span>}{name}
+        {date !== "—" && <span>{date} · </span>}{name}{item.is_test && ` · ${previewLabels[language].test}`}
         {item.status === "live" && <span className="bracket-selector__live"> · {labels.live}</span>}
       </button>
     </li>;

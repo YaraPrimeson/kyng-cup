@@ -15,7 +15,7 @@ function setup(overrides = {}) {
 }
 
 for (const sport of ['padel', 'tennis']) {
-  for (const status of ['draft', 'published']) {
+  for (const status of ['draft', 'published', 'test']) {
     for (const format of ['knockout', 'group_knockout']) {
       for (const count of [2, 7, 16, 64]) {
         test(`creation payload: ${sport}, ${status}, ${format}, ${count} pairs`, () => {

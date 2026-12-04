@@ -7,7 +7,7 @@ import { balancePairs, blankPairs, buildTournamentSetup, groupSummary, parsePair
 import { clearTournamentDraft, newTournamentDraft, readTournamentDraft, saveTournamentDraft } from "@/lib/tournament-draft";
 
 export default function CreateTournament({ userId, onCreated, onClose }: { userId: string; onCreated: (id: string) => void; onClose: () => void }) {
-  const { t } = useAdminUI();
+  const { t, locale } = useAdminUI();
   const [initial] = useState(() => readTournamentDraft(userId) ?? newTournamentDraft());
   const [step, setStep] = useState(initial.step ?? 0);
   const [name, setName] = useState(initial.name);
@@ -61,7 +61,7 @@ export default function CreateTournament({ userId, onCreated, onClose }: { userI
     catch (error) { setMessage((error as Error).message); return; }
     setSaving(true); setMessage(null);
     try {
-      const { data, error } = await supabase.rpc("create_tournament_setup", payload);
+      const { data, error } = await supabase.rpc(status === "test" ? "create_test_tournament_setup" : "create_tournament_setup", payload);
       if (error) { setMessage(error.message); return; }
       clearTournamentDraft(userId);
       onCreated(data as string);
@@ -114,7 +114,7 @@ export default function CreateTournament({ userId, onCreated, onClose }: { userI
           {format === "group_knockout" && <div><dt>{t("Number of groups")}</dt><dd>{groups}</dd></div>}
         </dl>
         <label className="admin-field"><span>{t("Visibility")}</span><select value={status} onChange={event => setStatus(event.target.value)}>
-          <option value="draft">{t("Save as draft")}</option><option value="published">{t("Publish on website")}</option>
+          <option value="test">{locale === "ru" ? "Тестовый · только для администраторов" : "Test · organisers only"}</option><option value="draft">{t("Save as draft")}</option><option value="published">{t("Publish on website")}</option>
         </select></label>
       </section>}
     </fieldset>

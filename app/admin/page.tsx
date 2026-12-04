@@ -46,6 +46,7 @@ type Tournament = {
   participant_count: number;
   playoff_participant_count: number;
   status: TournamentStatus;
+  is_test: boolean;
   registration_status: RegistrationAvailability;
   updated_at: string;
   role: "owner" | "admin";
@@ -156,7 +157,8 @@ function Feedback({ message }: { message: string | null }) {
 }
 
 function TournamentSettings({ tournament, onSaved, onMore }: { tournament: Tournament; onSaved: () => void; onMore: () => void }) {
-  const { confirm, t } = useAdminUI();
+  const { confirm, t, locale } = useAdminUI();
+  const [isTest, setIsTest] = useState(tournament.is_test);
   const [name, setName] = useState(tournament.name);
   const [location, setLocation] = useState(tournament.location ?? "");
   const [startsAt, setStartsAt] = useState(toLocalDate(tournament.starts_at));
@@ -178,7 +180,7 @@ function TournamentSettings({ tournament, onSaved, onMore }: { tournament: Tourn
     const { error } = await supabase.from("tournaments").update({
       name: name.trim(), location: location.trim() || null,
       starts_at: toIsoDate(startsAt), ends_at: toIsoDate(endsAt),
-      sport, status, registration_status: registrationStatus, updated_at: new Date().toISOString(),
+      sport, status, is_test: isTest, registration_status: registrationStatus, updated_at: new Date().toISOString(),
     }).eq("id", tournament.id).select("id").single();
     setSaving(false);
     if (error) setMessage(error.message);
@@ -193,6 +195,7 @@ function TournamentSettings({ tournament, onSaved, onMore }: { tournament: Tourn
         <label className="admin-field"><span>{t("Start date")}</span><input type="date" value={startsAt} max={endsAt || undefined} onChange={(event) => setStartsAt(event.target.value)} required /></label>
         <label className="admin-field"><span>{t("End date")}</span><input type="date" value={endsAt} min={startsAt || undefined} onChange={(event) => setEndsAt(event.target.value)} required /></label>
         <label className="admin-field"><span>{t("Sport")}</span><select value={sport} onChange={(event) => setSport(event.target.value as Sport)}>{isSportVisible("tennis") && <option value="tennis">{t("Tennis")}</option>}<option value="padel">{t("Padel")}</option></select></label>
+        <label className="admin-field"><span>{locale === "ru" ? "Тестовый · только для администраторов" : "Test · organisers only"}</span><input type="checkbox" checked={isTest} onChange={event => setIsTest(event.target.checked)} /></label>
         <label className="admin-field"><span>{t("Visibility / status")}</span><select id="tournament-status" value={status} onChange={(event) => setStatus(event.target.value as TournamentStatus)}><option value="draft">{t("Draft · hidden")}</option><option value="published">{t("Published")}</option><option value="live">{t("Live now")}</option><option value="completed">{t("Completed · archive")}</option></select></label>
         <label className="admin-field"><span>{t("Registration")}</span><select value={registrationStatus} onChange={(event) => setRegistrationStatus(event.target.value as RegistrationAvailability)}><option value="open">{t("Open · accepting pairs")}</option><option value="waitlist">{t("Waitlist only")}</option><option value="closed">{t("Closed")}</option></select></label>
       </div>
@@ -853,7 +856,7 @@ function AdminWorkspace() {
       setAccessError(access.error ? "Could not check organiser access. Please retry." : "This account does not have organiser access.");
       return;
     }
-    const result = await supabase.from("tournaments").select("id,slug,name,sport,location,starts_at,ends_at,bracket_size,format,participant_count,playoff_participant_count,status,registration_status,updated_at").order("created_at", { ascending: false });
+    const result = await supabase.from("tournaments").select("id,slug,name,sport,location,starts_at,ends_at,bracket_size,format,participant_count,playoff_participant_count,status,is_test,registration_status,updated_at").order("created_at", { ascending: false });
     if (request !== loadRequest.current) return;
     if (result.error) { setAccessError("Could not load tournaments. Please retry."); setTournaments([]); setSelectedId(null); setChecking(false); return; }
     const managed = visibleSportItems((result.data ?? []) as Omit<Tournament, "role">[]).map((item) => ({ ...item, role: "owner" as const }));
