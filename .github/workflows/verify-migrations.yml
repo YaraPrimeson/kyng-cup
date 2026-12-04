@@ -1,0 +1,25 @@
+name: Audit migration inventory
+on:
+  push:
+    branches: [verify/test-tournament-preview]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compare repository migrations to applied history
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = {p.stem for p in Path("supabase/migrations").glob("*.sql")}
+          applied = ["20260814134125_create_tournament_bracket_core","20260814134345_harden_bracket_security_and_indexes","20260814135040_separate_anonymous_bracket_policies","20260814161309_full_tournament_management","20260814163408_harden_management_access","20260814171628_restrict_tournament_creation","20260818082906_add_tournament_sport","20260818122841_add_tournament_end_date","20260820071943_create_tournament_registrations","20260905070133_add_registration_attribution","20260905084214_simplify_pair_registration","20260905085345_add_tournament_marketing_details","20260925113231_add_telegram_bracket_management","20260925114712_add_telegram_vault_secrets","20260925114849_fix_telegram_vault_decryption","20260925120457_temporarily_allow_all_telegram_users","20260925134003_add_global_admin_approval_and_tournament_deletion","20260925201516_add_safe_group_stage","20260926044712_seed_announced_group_pairs_function","20260926044944_index_group_match_references","20260926045238_configure_vienna_group_stage","20261011082107_flexible_tournament_formats","20261021122059_shared_organizer_access","20261021135143_quick_pair_tournament_setup","20261028165332_allow_two_pair_brackets","20261028180015_tournament_results_and_knockout_stages","20261028222503_player_accounts","20261029184937_link_player_registrations","20261029235000_player_application_claim_codes","20261030120000_player_match_history","20261120171909_tournament_player_workflows","20261123155530_telegram_tournament_demo","20261123161037_telegram_demo_match_controls","20261123162307_telegram_demo_multiset","20261123163149_telegram_cup_four_pairs","20261123163302_telegram_cup_draw_lock","20261123201228_telegram_cup_eight_pairs","20261124075154_telegram_manual_scoring","20261124100621_tournament_photo_gallery","20261124143626_publish_gallery_independently","20261124143855_isolate_published_album_projection","20261124190129_admin_gallery_photo_filenames","20261125085442_delete_gallery_photo","20261125103728_telegram_organiser_workflow","20261201060113_group_match_editing","20261201062048_confirmed_registration_participant","20261201124253_fix_telegram_score_persistence","20261201125103_manage_tournament_pairs","20261201140309_admin_guide","20261203163822_preserve_next_match_live_score","20261204123657_test_tournament_visibility"]
+          for entry in applied:
+              if entry not in files:
+                  name = entry.split("_", 1)[1]
+                  matches = sorted(f for f in files if f.split("_", 1)[-1] == name)
+                  print("Historical version mismatch:" if matches else "Historical name missing:", entry, matches)
+          print("Applied entries:", len(applied), "Repository files:", len(files))
+          assert applied[-1] in files
+          PY
