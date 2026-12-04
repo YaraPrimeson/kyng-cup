@@ -265,7 +265,7 @@ export function telegramOrganiser(
       const action=String(command.move);
       if(action==="set"&&play.one===play.two)return show("Счёт геймов равный. Укажите победителя сета через счёт или начислите сет кнопкой +1.",[matchBack]);
       const side=Number(command.side);
-      const label=action.startsWith("setplus")?"Начислить сет без геймов · "+names[side]:
+      const label=action.startsWith("setplus")?"Присудить сет · "+names[side]+" · "+(side===0&&play.one>play.two||side===1&&play.two>play.one?live:side===0?"1:0":"0:1"):
         action.startsWith("setminus")?"Убрать последний выигранный сет · "+names[side]:
         action==="undo"?"Отменить последнее действие?":"Завершить сет · "+live;
       return show(label,[[["Подтвердить",move(action)]],matchBack]);

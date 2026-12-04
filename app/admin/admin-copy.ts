@@ -9,7 +9,7 @@ export const adminCopy: Readonly<Record<string, string>> = {
   "Reset the playoff draw before changing participants": "Перед изменением участников сбросьте сетку плей-офф.",
   "Keep at least two pairs": "В турнире должно остаться минимум две пары.",
   "Keep at least two pairs and enough qualifiers in each group": "В группе должно остаться минимум две пары и не меньше числа выходящих в плей-офф.",
-  "Edit group matches and qualification": "Матчи групп и выход в плей-офф",
+  "Group matches": "Матчи групп",
   "Additional group match": "Дополнительный матч в группе",
   "The result of this match counts in the group standings.": "Результат этого матча учитывается в таблице группы.",
   "Set how many pairs advance from each group. Then confirm the playoff draw.": "Укажите число выходящих пар отдельно для каждой группы. Затем подтвердите сетку плей-офф.",

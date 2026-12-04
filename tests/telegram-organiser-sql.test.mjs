@@ -43,6 +43,7 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
       create trigger set_updated_at before update on public.matches for each row execute function public.set_updated_at();`);
     await exec(migration('20261201180000_fix_telegram_score_persistence'));
     await exec(migration('20261203163822_preserve_next_match_live_score'));
+    await exec(migration('20261204190000_award_current_set'));
     const tournament = '20000000-0000-4000-8000-000000000001';
     const outsider = '10000000-0000-4000-8000-000000000002';
     const code = 'f'.repeat(48);
@@ -114,15 +115,28 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     const past=await control('match',{match_id:first.id,group:true,version:first.updated_at,move:'plus1'});
     assert.match(past.error,/уже обновился/);
     assert.match((await control('player',{pair_id:one.id,version:board.pairs[0].version,side:1,name:'Another',mode:'replace'})).error,/уже начался/);
+    for (const [one,two,side,expected] of [
+      [0,0,1,[1,0]], [0,0,2,[0,1]], [3,1,1,[3,1]], [1,3,2,[1,3]],
+      [2,2,2,[0,1]], [3,1,2,[0,1]],
+    ]) {
+      await matchMove(find(first.id),'score',{one,two});
+      await matchMove(find(first.id),'setplus'+side);
+      const closed = find(first.id);
+      assert.deepEqual(closed.play,{sets:[expected],one:0,two:0});
+      assert.deepEqual([closed.pair_one_sets,closed.pair_two_sets],expected.map(n=>[n]));
+      await matchMove(closed,'undo');
+      assert.deepEqual(find(first.id).play,{sets:[],one,two});
+    }
+    await matchMove(find(first.id),'score',{one:0,two:0});
     await matchMove(find(first.id),'setplus1');
     await matchMove(find(first.id),'score',{one:7,two:5});
     assert.deepEqual(find(first.id).pair_one_sets,[1,7]);
     assert.deepEqual(find(first.id).pair_two_sets,[0,5]);
     await matchMove(find(first.id),'finishwithset');
-    assert.deepEqual(find(first.id).awarded_sets,[1]);
-    assert.deepEqual(find(first.id).play.sets,[[1,0,true],[7,5]]);
+    assert.deepEqual(find(first.id).awarded_sets,[]);
+    assert.deepEqual(find(first.id).play.sets,[[1,0],[7,5]]);
     await matchMove(find(first.id),'correct',{sets:[[1,0],[8,6]],reason:'Input error'});
-    assert.deepEqual(find(first.id).play.sets,[[1,0,true],[8,6]]);
+    assert.deepEqual(find(first.id).play.sets,[[1,0],[8,6]]);
     for(const id of board.matches.filter(m=>m.id!==first.id).map(m=>m.id)){
       await matchMove(find(id),'start');
       await matchMove(find(id),'score',{one:7,two:5});

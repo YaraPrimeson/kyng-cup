@@ -597,7 +597,7 @@ for (const kind of ['playoffs', 'groups']) {
       records.group_matches = [gameFixture('group-game',{tournament_id:'existing',group_id:'group-a'})];
     } else records.matches = [gameFixture('main-game')];
     await mount(); await selectCup(); await click(button(kind === 'groups' ? 'Groups' : 'Playoffs'));
-    if (kind === 'groups') await click(button('Standings'));
+    if (kind === 'groups') await click(button('Group matches'));
     const form = document.querySelector('.admin-match');
     await enter(form.querySelector('[aria-label="Set scores"]'),'1-0');
     await click(form.querySelector('[aria-label="Select Bottom pair as winner"] input'));
@@ -716,7 +716,7 @@ for (const kind of ['groups', 'playoffs']) test(kind + ': completed status saves
     records.group_matches = [gameFixture('group-game',{tournament_id:existing.id,group_id:'group-a'})];
   } else records.matches = [gameFixture('main-game')];
   await mount(); await selectCup(); await click(button(kind === 'groups' ? 'Groups' : 'Playoffs'));
-  if (kind === 'groups') await click(button('Standings'));
+  if (kind === 'groups') await click(button('Group matches'));
   const form = document.querySelector('.admin-match');
   await enter(form.querySelector('select'), 'completed');
   await click(button('Save schedule', form));
@@ -735,11 +735,17 @@ test('group controls create extra matches and submit individual qualification co
   records.tournament_groups = [{id:'group-a',code:'A',qualify_count:2},{id:'group-b',code:'B',qualify_count:2}];
   records.group_members = records.pairs.map((pair,i)=>({group_id:i<2?'group-a':'group-b',pair_id:pair.id,position:i+1}));
   await mount(); await selectCup(); await click(button('Groups'));
-  const panel = document.querySelector('.admin-group-editing');
+  await click(button('Group matches'));
+  let panel = document.querySelector('.admin-group-editing');
+  assert.equal(panel.querySelector('select'), null);
+  await click(button('Add match',panel));
   const selects = panel.querySelectorAll('select');
   await enter(selects[1],'p1'); await enter(selects[2],'p2');
   await click(button('Add match',panel));
   assert.deepEqual(calls.find(call=>call.name==='add_group_match').payload.p_group_id,'group-a');
+  await click(button('Playoff qualifiers'));
+  panel = document.querySelector('.admin-group-editing');
+  assert.equal(panel.querySelector('select'), null);
   const inputs=panel.querySelectorAll('input[type="number"]');
   await enter(inputs[0],'2'); await enter(inputs[1],'0');
   await click([...panel.querySelectorAll('button')].find(node=>node.textContent.startsWith('Save qualification')));
