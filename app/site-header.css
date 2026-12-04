@@ -1,0 +1,12 @@
+.global-header .header-live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 4px;
+  border-radius: 50%;
+  background: #9bd6a6;
+  vertical-align: middle;
+}
+@media (max-width: 480px) {
+  .global-header nav { column-gap: 10px; }
+}
