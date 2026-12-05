@@ -43,10 +43,10 @@ const bracketCopy = {
 } as const;
 
 const basementCopy = {
-  en: { tab: "Basement King", title: "The Basement King", intro: "Pairs that do not advance from their group continue in a separate consolation bracket.", waiting: "The bracket will be formed automatically when every group match is complete.", players: "Future bracket participants", round: "Consolation round" },
-  uk: { tab: "Король підвалу", title: "Король підвалу", intro: "Пари, які не вийшли з групи, продовжують грати в окремій втішній сітці.", waiting: "Сітка сформується автоматично після завершення всіх матчів у групах.", players: "Майбутні учасники сітки", round: "Втішний раунд" },
-  de: { tab: "König des Kellers", title: "König des Kellers", intro: "Paare, die ihre Gruppe nicht überstehen, spielen in einem eigenen Trostturnier weiter.", waiting: "Der Turnierbaum wird nach Abschluss aller Gruppenspiele automatisch erstellt.", players: "Künftige Teilnehmer", round: "Trostrunde" },
-  ru: { tab: "Король подвала", title: "Король подвала", intro: "Пары, которые не вышли из группы, продолжают играть в отдельной утешительной сетке.", waiting: "Сетка сформируется автоматически после завершения всех матчей в группах.", players: "Будущие участники сетки", round: "Утешительный раунд" },
+  en: { tab: "Basement King", title: "The Basement King", intro: "Pairs that do not advance from their group continue in a separate consolation bracket.", waiting: "The organiser will confirm the pairs for this draw.", players: "Future bracket participants", round: "Consolation round" },
+  uk: { tab: "Король підвалу", title: "Король підвалу", intro: "Пари, які не вийшли з групи, продовжують грати в окремій втішній сітці.", waiting: "Організатор підтвердить пари для цієї сітки.", players: "Майбутні учасники сітки", round: "Втішний раунд" },
+  de: { tab: "König des Kellers", title: "König des Kellers", intro: "Paare, die ihre Gruppe nicht überstehen, spielen in einem eigenen Trostturnier weiter.", waiting: "Die Turnierleitung bestätigt die Paare für diese Runde.", players: "Künftige Teilnehmer", round: "Trostrunde" },
+  ru: { tab: "Король подвала", title: "Король подвала", intro: "Пары, которые не вышли из группы, продолжают играть в отдельной утешительной сетке.", waiting: "Организатор подтвердит пары для этой сетки.", players: "Будущие участники сетки", round: "Утешительный раунд" },
 } as const;
 
 function getRounds(size: number, language: Language) {
@@ -84,8 +84,8 @@ function MatchDetails({ match, language, group = false }: {
 }) {
   const text = bracketCopy[language];
   const scheduled = match.status === "scheduled";
-  const date = match.scheduled_at
-    ? new Intl.DateTimeFormat(dateLocales[language], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(match.scheduled_at))
+  const date = match.status !== "completed" && match.scheduled_at
+    ? new Intl.DateTimeFormat(dateLocales[language], { timeZone: "Europe/Vienna", hour: "2-digit", minute: "2-digit" }).format(new Date(match.scheduled_at))
     : scheduled ? text.scheduleTba : null;
   const court = match.court?.trim() || (scheduled ? text.courtTba : null);
   const status = scheduled ? (group ? null : text.scheduled) : match.status === "live" ? text.live : text.finished;
@@ -134,10 +134,14 @@ function BasementKing({ groups, members, matches, games, pairMap, language }: { 
   }));
   const visibleGames = allGroupsComplete && games.length ? games : placeholders;
   const size = allGroupsComplete && games.length ? 2 ** Math.max(1, ...games.map(game => game.round)) : plan.size;
-  return <section className="basement-stage">
-    <header><div><span>KYNG CUP · SECOND CHANCE</span><h2>{text.title}<b>.</b></h2><p>{text.intro}</p></div><div className="basement-crown" aria-hidden="true">♛</div></header>
-    {!allGroupsComplete && <div className="basement-waiting"><i /><div><strong>{text.waiting}</strong></div></div>}
-    <KnockoutBoard matches={visibleGames} size={size} label="Basement King bracket" roundLabel={round => round === 0 ? ({en: "Preliminary", uk: "Попередній раунд", de: "Vorrunde", ru: "Предварительный раунд"})[language] : getRounds(size, language)[round - 1]?.label} renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} />
+  const rounds = [...new Set(visibleGames.map(game => game.round))].sort((a,b) => a-b);
+  const [selectedRound, setSelectedRound] = useState<number | null>(null);
+  const round = selectedRound !== null && rounds.includes(selectedRound) ? selectedRound : rounds[0];
+  const label = (n: number) => n === 0 ? ({en: "Preliminary", uk: "Попередній раунд", de: "Vorrunde", ru: "Предварительный раунд"})[language] : getRounds(size, language)[n-1]?.label;
+  return <section aria-label={text.title}>
+    {!games.length && <p className="bracket-state">{text.waiting}</p>}
+    <nav className="round-tabs" aria-label={text.title}>{rounds.map(n => <button type="button" className={n === round ? "is-active" : ""} aria-pressed={n === round} key={n} onClick={() => setSelectedRound(n)}>{label(n)}</button>)}</nav>
+    <section className="bracket-scroll"><KnockoutBoard matches={visibleGames} size={size} activeRound={round} label={text.title} roundLabel={label} renderMatch={match => <MatchCard match={match} pairMap={pairMap} language={language} />} /></section>
   </section>;
 }
 

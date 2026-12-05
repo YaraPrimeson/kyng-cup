@@ -449,10 +449,9 @@ function AdminGroupMatch({ match, pairMap, groupCode, onSaved, liveWorkspace = f
     if (!parsed) { setMessage("Use score format 3-2 or 6-4, 3-6."); return; }
     if (match.status === "completed") return;
     setSaving(true); setMessage(null);
-    const { error } = await supabase.from("group_matches").update({
-      pair_one_sets: parsed.pairOne, pair_two_sets: parsed.pairTwo,
-      status: "live", updated_at: new Date().toISOString(),
-    }).eq("id", match.id).select("id").single();
+    const { error } = await supabase.rpc("save_group_live_score", {
+      p_match_id: match.id, p_version: match.updated_at, p_one: parsed.pairOne, p_two: parsed.pairTwo,
+    });
     setSaving(false);
     if (error) setMessage(error.message); else { setStatus("live"); setMessage("Live score updated."); onSaved(); }
   }
@@ -483,7 +482,7 @@ function TournamentDay({ tournament, matches, groupMatches, groups, pairMap, onS
   const [editing, setEditing] = useState("");
   const [editorView, setEditorView] = useState<MatchEditorView>("Score");
   const [court, setCourt] = useState("");
-  const dates = new Intl.DateTimeFormat(locale, { timeZone: "Europe/Vienna", dateStyle: "short", timeStyle: "short" });
+  const dates = new Intl.DateTimeFormat(locale, { timeZone: "Europe/Vienna", timeStyle: "short" });
   const rows = [
     ...groupMatches.filter(match => match.tournament_id === tournament.id).map(match => ({
       key: `group:${match.id}`, match, group: match,
@@ -533,7 +532,7 @@ function TournamentDay({ tournament, matches, groupMatches, groups, pairMap, onS
         </tr></thead>
         <tbody>{visibleRows.map(({ key, match, stage }) => <tr key={key} data-status={match.status}>
           <td className="admin-match-meta"><strong>{match.court || t("Court not set")}</strong><small>{stage}
-            {match.scheduled_at && <> · <time dateTime={match.scheduled_at}>{dates.format(new Date(match.scheduled_at))}</time></>}
+            {match.status !== "completed" && match.scheduled_at && <> · <time dateTime={match.scheduled_at}>{dates.format(new Date(match.scheduled_at))}</time></>}
             {conflicts.has(key) && <> · {t("Schedule conflict")}</>}</small></td>
           <td className="admin-match-pairs"><strong>{pairMap.get(match.pair_one_id ?? "")?.name ?? "—"}</strong><strong>{pairMap.get(match.pair_two_id ?? "")?.name ?? "—"}</strong></td>
           {setColumns.map(i => <td key={i} className="admin-set-cell"><span>{t("Set")} {i + 1}</span>
@@ -557,6 +556,20 @@ function TournamentDay({ tournament, matches, groupMatches, groups, pairMap, onS
       {"knockout" in current && current.knockout && <AdminMatch key={current.knockout.id + current.knockout.updated_at} match={current.knockout} pairMap={pairMap} bracketSize={tournament.bracket_size} onSaved={onSaved} liveWorkspace view={editorView} onResult={() => setEditorView("Result")} />}
     </div>}
   </section>;
+}
+
+function GroupPairPicker({ groups, members, matches, pairMap, selected, disabled, excluded, toggle }: {
+  groups: TournamentGroup[]; members: GroupMember[]; matches: GroupMatch[]; pairMap: Map<string, Pair>;
+  selected: string[]; disabled: boolean; excluded?: Set<string>; toggle: (id: string) => void;
+}) {
+  const { t } = useAdminUI();
+  return <div className="group-pair-picker">{groups.map(group =>
+    <fieldset key={group.id} disabled={disabled}><legend>{t("Group")} {group.code}</legend>
+      {calculateStandings(members.filter(m => m.group_id === group.id), matches.filter(m => m.group_id === group.id))
+        .filter(row => !excluded?.has(row.pairId)).map(row =>
+          <label key={row.pairId}><input type="checkbox" checked={selected.includes(row.pairId)} onChange={() => toggle(row.pairId)} />
+            <span>{row.place}.</span> {pairMap.get(row.pairId)?.name}</label>)}
+    </fieldset>)}</div>;
 }
 
 function GroupStageManager({ tournament, pairs, groups, members, matches, playoffMatches, pairMap, onSaved, onOpenMatches }: { tournament: Tournament; pairs: Pair[]; groups: TournamentGroup[]; members: GroupMember[]; matches: GroupMatch[]; playoffMatches: Match[]; pairMap: Map<string, Pair>; onSaved: () => void; onOpenMatches: () => void }) {
@@ -587,7 +600,7 @@ function GroupStageManager({ tournament, pairs, groups, members, matches, playof
   function toggleQualifier(pairId: string) { setDraw((current) => current.includes(pairId) ? current.filter((id) => id !== pairId) : current.length < tournament.playoff_participant_count ? [...current, pairId] : current); }
   async function confirmDraw() {
     if (draw.length !== tournament.playoff_participant_count) return; if (!await confirm({ title: "Confirm playoff draw?", detail: "Scheduled times and courts will be cleared. Played matches cannot be changed.", action: "Confirm playoff draw" })) return;
-    setSaving(true); setMessage(null); const { error } = await supabase.rpc("confirm_group_qualifiers", { p_tournament_id: tournament.id, p_pair_ids: draw }); setSaving(false);
+    setSaving(true); setMessage(null); const { error } = await supabase.rpc("confirm_playoff_draw", { p_tournament_id: tournament.id, p_pair_ids: draw }); setSaving(false);
     if (error) setMessage(error.message); else { setMessage("Playoff bracket confirmed and published."); onSaved(); }
   }
 
@@ -598,14 +611,14 @@ function GroupStageManager({ tournament, pairs, groups, members, matches, playof
     </nav>
     {view !== "Assignments" && <GroupEditing mode={view === "Group matches" ? "match" : "qualification"} key={view + groups.map(group => group.id + ":" + group.qualify_count).join(",")} tournamentId={tournament.id} groups={groups} members={members} pairs={pairs} onSaved={onSaved} />}
     {view === "Assignments" && <section className="admin-group-assignments admin-fill"><div><h3>{t("Group assignments")}</h3><p>{t("Distribute all")} {pairs.length} {t("pairs between")} {groups.length} {t("groups. Every group must contain at least two pairs.")}</p></div><div className="setup-actions"><button type="button" disabled={saving || matches.some((match) => match.status !== "scheduled")} onClick={() => { const balanced = balancePairs(pairs.map((pair) => ({ name: pair.name, player_one: pair.player_one, player_two: pair.player_two, group: "A" })), groups.length); setAssignments(Object.fromEntries(pairs.map((pair, index) => [pair.id, balanced[index].group]))); }}>{t("Balance groups")}</button><span>{groupSummary(pairs.map((pair) => ({ name: pair.name, player_one: pair.player_one, player_two: pair.player_two, group: assignments[pair.id] ?? "A" })), groups.length).map((group) => `${group.code}: ${group.size} пар · ${group.matches} матчей`).join(" / ")}</span></div><div className="admin-group-pair-list">{pairs.map((pair) => <label className="admin-field" key={pair.id}><span>{pair.name} · {pair.player_one} / {pair.player_two}</span><select value={assignments[pair.id] ?? groups[0]?.code ?? "A"} onChange={(event) => setAssignments((current) => ({ ...current, [pair.id]: event.target.value }))}>{groups.map((group) => <option value={group.code} key={group.id}>{t("Group")} {group.code}</option>)}</select></label>)}</div><Feedback message={message} /><div className="admin-action-bar">{pairs.length === 18 && groups.map((group) => group.code).join("") === "ABCDE" && <button className="admin-save-button" type="button" onClick={() => void seedAnnouncedPairs()} disabled={saving}>{t("Load announced pairs")}</button>}<button className="admin-save-button" type="button" onClick={() => void saveAssignments()} disabled={saving}>{t("Save groups & regenerate matches")}</button></div></section>}
-    {view === "Group matches" && <div className="admin-round-groups admin-fill">{groups.map((group) => { const standings = calculateStandings(members.filter((member) => member.group_id === group.id), matches.filter((match) => match.group_id === group.id)); return <details className="admin-round-group" open key={group.id}><summary><h3>{t("Group")} {group.code}</h3><span>{matches.filter((match) => match.group_id === group.id && match.status === "completed").length}/{matches.filter((match) => match.group_id === group.id).length}</span></summary><div className="admin-group-standings">{standings.map((row) => <div className={row.place <= group.qualify_count ? "is-qualified" : ""} key={row.pairId}><b>{row.place}</b><strong>{pairMap.get(row.pairId)?.name}</strong><span>{row.won}W · {row.lost}L · {row.points} pts</span></div>)}</div><div className="admin-match-grid">{matches.filter((match) => match.group_id === group.id).map((match) => <AdminGroupMatch match={match} pairMap={pairMap} groupCode={group.code} onSaved={onSaved} key={`${match.id}-${match.updated_at}`} />)}</div></details>; })}<div className="admin-action-bar"><button type="button" className="admin-button" onClick={onOpenMatches}>{t("Open live matches")}</button></div></div>}
-    {view === "Playoff qualifiers" && <section className="admin-qualifier-card admin-fill"><div><h3>{t("Playoff qualifiers")}</h3><p>{allCompleted ? `Select exactly ${tournament.playoff_participant_count} pairs, then arrange their seed order.` : t("Complete every group match to unlock qualifier selection.")}</p></div>{allCompleted && <div className="admin-group-pair-list">{groups.flatMap((group) => calculateStandings(members.filter((member) => member.group_id === group.id), matches.filter((match) => match.group_id === group.id)).map((row) => <label className="admin-field" key={row.pairId}><span>{t("Group")} {group.code} · #{row.place} · {pairMap.get(row.pairId)?.name}</span><input type="checkbox" disabled={saving || drawLocked} checked={draw.includes(row.pairId)} onChange={() => toggleQualifier(row.pairId)} /></label>))}</div>}{tournament.bracket_size > mainBracketSize(tournament.playoff_participant_count) && <p>{t("An older expanded bracket is saved. Confirm the new bracket with preliminary matches before any matches are played.")}</p>}{drawLocked && <p>{t("Reset playoff results before changing the draw.")}</p>}<KnockoutDraw draw={draw} pairMap={pairMap} onChange={setDraw} disabled={saving || !allCompleted || drawLocked} /><Feedback message={message} /><div className="admin-action-bar"><button className="admin-save-button" type="button" onClick={() => void confirmDraw()} disabled={!allCompleted || saving || drawLocked || draw.length !== tournament.playoff_participant_count}>{t("Confirm playoff draw")} · {draw.length}/{tournament.playoff_participant_count}</button>{!allCompleted && <button type="button" className="admin-button" onClick={onOpenMatches}>{t("Open live matches")}</button>}</div></section>}
+    {view === "Group matches" && <div className="admin-round-groups admin-fill">{groups.map((group) => { const standings = calculateStandings(members.filter((member) => member.group_id === group.id), matches.filter((match) => match.group_id === group.id)); return <details className="admin-round-group" open key={group.id}><summary><h3>{t("Group")} {group.code}</h3><span>{matches.filter((match) => match.group_id === group.id && match.status === "completed").length}/{matches.filter((match) => match.group_id === group.id).length}</span></summary><div className="admin-group-standings">{standings.map((row) => <div className={row.place <= group.qualify_count ? "is-qualified" : ""} key={row.pairId}><b>{row.place}</b><strong>{pairMap.get(row.pairId)?.name}</strong><span>{row.won}W · {row.lost}L · {row.points} pts</span></div>)}</div><div className="admin-match-grid">{matches.filter((match) => match.group_id === group.id).map((match) => <AdminGroupMatch liveWorkspace match={match} pairMap={pairMap} groupCode={group.code} onSaved={onSaved} key={`${match.id}-${match.updated_at}`} />)}</div></details>; })}<div className="admin-action-bar"><button type="button" className="admin-button" onClick={onOpenMatches}>{t("Open live matches")}</button></div></div>}
+    {view === "Playoff qualifiers" && <section className="admin-qualifier-card admin-fill"><div><h3>{t("Playoff qualifiers")}</h3><p>{allCompleted ? t("Select pairs and arrange their seed order.") : t("Complete every group match to unlock qualifier selection.")}</p></div>{allCompleted && <GroupPairPicker groups={groups} members={members} matches={matches} pairMap={pairMap} selected={draw} disabled={saving || drawLocked} toggle={toggleQualifier} />}{tournament.bracket_size > mainBracketSize(tournament.playoff_participant_count) && <p>{t("An older expanded bracket is saved. Confirm the new bracket with preliminary matches before any matches are played.")}</p>}{drawLocked && <p>{t("Reset playoff results before changing the draw.")}</p>}<KnockoutDraw draw={draw} pairMap={pairMap} onChange={setDraw} disabled={saving || !allCompleted || drawLocked} /><Feedback message={message} /><div className="admin-action-bar"><button className="admin-save-button" type="button" onClick={() => void confirmDraw()} disabled={!allCompleted || saving || drawLocked || draw.length !== tournament.playoff_participant_count}>{t("Confirm playoff draw")} · {draw.length}/{tournament.playoff_participant_count}</button>{!allCompleted && <button type="button" className="admin-button" onClick={onOpenMatches}>{t("Open live matches")}</button>}</div></section>}
   </div>;
 }
 
-function AdminBracketOverview({ matches, pairMap, size }: { matches: Match[]; pairMap: Map<string, Pair>; size: number }) {
+function AdminBracketOverview({ matches, pairMap, size, activeRound }: { matches: Match[]; pairMap: Map<string, Pair>; size: number; activeRound?: number }) {
   const { t } = useAdminUI();
-  return <KnockoutBoard matches={matches} size={size} label={t("Current tournament bracket")} renderMatch={match => <article className={`draw-preview-match status-${match.status}`}><small>{t(knockoutRoundLabel(size, match.round))} · {match.position}</small>{[match.pair_one_id, match.pair_two_id].map((id, index) => <div className={`draw-match-pair${id && id === match.winner_id ? " is-winner" : ""}`} key={index}><strong>{id ? pairMap.get(id)?.name : t("Winner of the previous match")}</strong><span>{(index === 0 ? match.pair_one_sets : match.pair_two_sets).map((value, set) => match.awarded_sets?.includes(set + 1) ? (value ? "W" : "L") : value).join(" · ") || "—"}</span></div>)}</article>} />;
+  return <KnockoutBoard matches={matches} size={size} label={t("Current tournament bracket")} activeRound={activeRound} renderMatch={match => <article className={`draw-preview-match status-${match.status}`}><small>{t(knockoutRoundLabel(size, match.round))} · {match.position}</small>{[match.pair_one_id, match.pair_two_id].map((id, index) => <div className={`draw-match-pair${id && id === match.winner_id ? " is-winner" : ""}`} key={index}><strong>{id ? pairMap.get(id)?.name : t("Winner of the previous match")}</strong><span>{(index === 0 ? match.pair_one_sets : match.pair_two_sets).map((value, set) => match.awarded_sets?.includes(set + 1) ? (value ? "W" : "L") : value).join(" · ") || "—"}</span></div>)}</article>} />;
 }
 
 function KnockoutOnlyDraw({ tournament, pairs, matches, pairMap, onSaved }: { tournament: Tournament; pairs: Pair[]; matches: Match[]; pairMap: Map<string, Pair>; onSaved: () => void }) {
@@ -624,19 +637,39 @@ function KnockoutOnlyDraw({ tournament, pairs, matches, pairMap, onSaved }: { to
   return <section className="admin-qualifier-card"><h3>{t("Manual playoff draw")}</h3>{started && <p>{t("Reset playoff results before changing the draw.")}</p>}<KnockoutDraw draw={draw} pairMap={pairMap} onChange={setDraw} disabled={saving || started} /><Feedback message={message} /><div className="admin-action-bar"><button type="button" className="admin-save-button" disabled={saving || started || draw.length !== tournament.playoff_participant_count} onClick={() => void save()}>{t("Save draw")}</button></div></section>;
 }
 
-function BasementManager({ tournament, matches, pairMap, onSaved }: { tournament: Tournament; matches: Match[]; pairMap: Map<string, Pair>; onSaved: () => void }) {
-  const { t } = useAdminUI();
+function BasementManager({ tournament, matches, playoffs, groups, members, groupMatches, pairMap, onSaved }: { playoffs: Match[]; groups: TournamentGroup[]; members: GroupMember[]; groupMatches: GroupMatch[]; tournament: Tournament; matches: Match[]; pairMap: Map<string, Pair>; onSaved: () => void }) {
+  const { t, confirm } = useAdminUI();
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const entrants = new Set(matches.flatMap(m => [m.pair_one_id,m.pair_two_id]).filter((id): id is string => !!id));
+  const [draw, setDraw] = useState<string[]>(() => entrants.size >= 2 ? savedDraw(entrants.size, matches) ?? [...entrants] : []);
+  const excluded = new Set(playoffs.flatMap(m => [m.pair_one_id,m.pair_two_id]).filter((id): id is string => !!id));
+  const locked = matches.some(m => m.status !== "scheduled" || m.pair_one_sets.length || m.pair_two_sets.length);
+  const rounds = [...new Set(matches.map(match => match.round))].sort((a,b) => a-b);
+  const [selectedRound, setSelectedRound] = useState(rounds[0] ?? 1);
+  const round = rounds.includes(selectedRound) ? selectedRound : rounds[0];
   const size = 2 ** Math.max(1, ...matches.map(match => match.round));
   async function create() {
+    if (matches.length && !await confirm({ title: "Save the new draw?", detail: "Scheduled times and courts will be cleared. Played matches cannot be changed.", action: "Save" })) return;
     setSaving(true); setMessage(null);
-    const { error } = await supabase.rpc("create_basement_bracket", { p_tournament_id: tournament.id });
+    const { error } = await supabase.rpc("set_basement_draw", { p_tournament_id: tournament.id, p_pair_ids: draw });
     setSaving(false);
     if (error) setMessage(error.message); else onSaved();
   }
   return <details className="admin-collapsible admin-fill" open><summary><div><h2>{t("King of the Basement")}</h2></div><p>{t("Match scores, courts and results for the consolation bracket.")}</p></summary><div className="admin-collapsible-content admin-round-groups">
-    {!matches.length ? <div><p>{t("The remaining pairs enter this bracket when the playoff draw is confirmed. You can also create it separately.")}</p><Feedback message={message} /><div className="admin-action-bar"><button type="button" className="admin-save-button" disabled={saving} onClick={() => void create()}>{t(saving ? "Creating…" : "Create consolation draw")}</button></div></div> : <><AdminBracketOverview matches={matches} pairMap={pairMap} size={size} />{[...new Set(matches.map(match => match.round))].sort((a,b) => a-b).map(round => <details className="admin-round-group" key={round} open><summary><h3>{knockoutRoundLabel(size, round)}</h3></summary><div className="admin-match-grid">{matches.filter(match => match.round === round).map(match => <AdminMatch key={`${match.id}-${match.updated_at}`} match={match} pairMap={pairMap} bracketSize={size} onSaved={onSaved} />)}</div></details>)}</>}
+    {excluded.size === 0 ? <p>{t("Confirm the playoff draw first")}</p> : <section>
+      <GroupPairPicker groups={groups} members={members} matches={groupMatches} pairMap={pairMap} selected={draw} excluded={excluded} disabled={saving || locked}
+        toggle={id => setDraw(current => current.includes(id) ? current.filter(pair => pair !== id) : current.length < 64 ? [...current,id] : current)} />
+      {draw.length >= 2 && !locked && <KnockoutDraw draw={draw} pairMap={pairMap} onChange={setDraw} disabled={saving} />}
+      <Feedback message={message} /><button type="button" className="admin-save-button" disabled={saving || locked || draw.length < 2 || draw.length > 64} onClick={() => void create()}>{t("Save draw")} · {draw.length}</button>
+    </section>}
+    {matches.length > 0 && <>
+      <nav className="admin-subnav" aria-label={t("King of the Basement")}>{rounds.map(n =>
+        <button type="button" key={n} aria-pressed={n === round} onClick={() => setSelectedRound(n)}>{t(knockoutRoundLabel(size,n))}</button>)}</nav>
+      <AdminBracketOverview matches={matches} pairMap={pairMap} size={size} activeRound={round} />
+      <div className="admin-match-grid">{matches.filter(match => match.round === round).map(match =>
+        <AdminMatch key={match.id+"-"+match.updated_at} match={match} pairMap={pairMap} bracketSize={size} onSaved={onSaved} />)}</div>
+    </>}
   </div></details>;
 }
 
@@ -1034,7 +1067,7 @@ function AdminWorkspace() {
             </>}
             {detailsReady && section === "groups" && <>{heading("Group stage")} <GroupStageManager key={`${selected.id}-${selected.playoff_participant_count}-${groups.map(group => group.qualify_count).join(",")}-${pairs.length}-${groupMembers.map((member) => `${member.pair_id}:${member.group_id}:${member.position}`).join("|")}`} tournament={selected} pairs={pairs} groups={groups} members={groupMembers} matches={groupMatches} onOpenMatches={() => setTab("matches")} playoffMatches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} /></>}
             {detailsReady && section === "playoffs" && <>{heading("Playoffs")}<div className="admin-round-groups">{selected.format === "knockout" && <KnockoutOnlyDraw key={`${selected.id}-${pairs.length}`} tournament={selected} pairs={pairs} matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} onSaved={() => { void loadTournamentData(); void loadTournaments(user); }} />}<AdminBracketOverview matches={matches.filter(match => match.bracket_kind !== "basement")} pairMap={pairMap} size={selected.bracket_size} />{matchesByRound.map(({ round, matches: roundMatches }) => <details className="admin-round-group" open key={round}><summary><h3>{roundLabel(selected.bracket_size, round)}</h3><span>{roundMatches.length}</span></summary><div className="admin-match-grid">{roundMatches.map((match) => <AdminMatch key={`${match.id}-${match.updated_at}`} match={match} pairMap={pairMap} bracketSize={selected.bracket_size} onSaved={() => void loadTournamentData()} />)}</div></details>)}</div></>}
-            {detailsReady && section === "basement" && selected.format === "group_knockout" && <BasementManager tournament={selected} matches={matches.filter(match => match.bracket_kind === "basement")} pairMap={pairMap} onSaved={() => void loadTournamentData()} />}
+            {detailsReady && section === "basement" && selected.format === "group_knockout" && <BasementManager key={selected.id + matches.filter(m => m.bracket_kind === "basement").map(m => m.id).join(",")} playoffs={matches.filter(m => m.bracket_kind !== "basement")} groups={groups} members={groupMembers} groupMatches={groupMatches} tournament={selected} matches={matches.filter(match => match.bracket_kind === "basement")} pairMap={pairMap} onSaved={() => void loadTournamentData()} />}
           </section>
         </>}
       </section>

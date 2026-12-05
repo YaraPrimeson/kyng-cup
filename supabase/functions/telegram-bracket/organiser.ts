@@ -140,9 +140,7 @@ export function telegramOrganiser(
     if(command.screen==="drawReview"&&active&&groupReady&&!bracket.length){
       const qualified=groups.flatMap(group=>table(group).slice(0,group.qualify_count).map(row=>row.pairId));
       const main=qualified.map(pair=>pairName(pairs,pair));
-      const basement=pairs.filter(pair=>!qualified.includes(pair.id)).map(pair=>pair.name);
-      return show("Подтвердить состав сеток\n\nОсновная сетка\n"+main.join(", ")+"\n\nКороли подвала\n"+
-        (basement.length>=2?basement.join(", "):"Недостаточно пар для второй сетки."),
+      return show("Подтвердить состав плей-офф\n\nОсновная сетка\n"+main.join(", ")+"\n\nУчастников Короля подвала выберите отдельно в админке.",
         [[["Подтвердить состав",{...home,screen:"write",action:"draw",qualified,version:data.draw_version}]],back]);
     }
     if(command.screen==="closeReview"&&active&&done){

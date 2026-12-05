@@ -600,6 +600,11 @@ for (const kind of ['playoffs', 'groups']) {
     if (kind === 'groups') await click(button('Group matches'));
     const form = document.querySelector('.admin-match');
     await enter(form.querySelector('[aria-label="Set scores"]'),'1-0');
+    if (kind === 'groups') {
+      await click(button('Update live score',form));
+      assert.deepEqual(calls.find(call=>call.name==='save_group_live_score').payload.p_one,[1]);
+      assert.equal(calls.filter(call=>call.name===rpc).length,0);
+    }
     await click(form.querySelector('[aria-label="Select Bottom pair as winner"] input'));
     await submit(form);
     assert.equal(calls.filter(call=>call.name===rpc).length,0);
@@ -653,7 +658,7 @@ test('nine-pair draw shows one preliminary match; drag/drop swaps actual slots a
   assert.equal(preview.querySelectorAll('[draggable="true"]')[0].textContent,targetText);
   await click(button('Confirm playoff draw'));
   await click(document.querySelector('dialog button[type=submit]'));
-  const saved=calls.find(call=>call.name==='confirm_group_qualifiers');
+  const saved=calls.find(call=>call.name==='confirm_playoff_draw');
   assert.equal(saved.payload.p_pair_ids.length,9);
   assert.equal(new Set(saved.payload.p_pair_ids).size,9);
   assert.equal(saved.payload.p_pair_ids[7],toId);
@@ -750,4 +755,19 @@ test('group controls create extra matches and submit individual qualification co
   await enter(inputs[0],'2'); await enter(inputs[1],'0');
   await click([...panel.querySelectorAll('button')].find(node=>node.textContent.startsWith('Save qualification')));
   assert.deepEqual(calls.find(call=>call.name==='set_group_qualification').payload.p_counts,{'group-a':2,'group-b':0});
+});
+
+test('basement selection lists only eligible pairs and saves the checked lineup', async () => {
+  pairFixtures();
+  records.tournaments[0].format='group_knockout';
+  records.tournament_groups=[{id:'g',code:'A',qualify_count:2}];
+  records.group_members=records.pairs.map((pair,i)=>({group_id:'g',pair_id:pair.id,position:i+1}));
+  records.matches=[gameFixture('final',{tournament_id:existing.id})];
+  await mount(); await selectCup(); await click(button('King of the Basement'));
+  const choices=[...document.querySelectorAll('.group-pair-picker input')];
+  assert.equal(choices.length,2);
+  assert.ok(choices.every(input=>!input.checked));
+  for (const input of choices) await click(input);
+  await click(button('Save draw'));
+  assert.deepEqual(calls.find(call=>call.name==='set_basement_draw').payload.p_pair_ids,['p3','p4']);
 });

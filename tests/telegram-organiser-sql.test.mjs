@@ -44,6 +44,7 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     await exec(migration('20261201180000_fix_telegram_score_persistence'));
     await exec(migration('20261203163822_preserve_next_match_live_score'));
     await exec(migration('20261204190000_award_current_set'));
+    await exec(migration('20261205001000_manual_consolation_draw'));
     const tournament = '20000000-0000-4000-8000-000000000001';
     const outsider = '10000000-0000-4000-8000-000000000002';
     const code = 'f'.repeat(48);
@@ -111,7 +112,12 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     assert.equal(board.pairs[0].player_one,'Reserve');
     const first=board.matches.find(m=>m.pair_one_id===one.id);
     const find=id=>board.matches.find(m=>m.id===id);
-    await matchMove(first,'start');
+    await exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub','${organiser}',false);`);
+    await query('select public.save_group_live_score($1,$2,$3,$4)',[first.id,first.updated_at,[2],[1]]);
+    await assert.rejects(query('select public.save_group_live_score($1,$2,$3,$4)',[first.id,first.updated_at,[3],[1]]),/Match changed/);
+    await exec("reset role; select set_config('request.jwt.claim.sub','',false); set role service_role;");
+    board=await control('board');
+    assert.deepEqual(find(first.id).play,{sets:[],one:2,two:1});
     const past=await control('match',{match_id:first.id,group:true,version:first.updated_at,move:'plus1'});
     assert.match(past.error,/уже обновился/);
     assert.match((await control('player',{pair_id:one.id,version:board.pairs[0].version,side:1,name:'Another',mode:'replace'})).error,/уже начался/);
@@ -146,6 +152,14 @@ test('Telegram organiser controls a twelve-pair tournament through both finals',
     const qualified=board.groups.map(group=>group.members[0].pair_id);
     await call('draw',{version,qualified});
     assert.equal(board.matches.filter(m=>m.bracket_kind==='playoffs').length,3);
+    assert.equal(board.matches.filter(m=>m.bracket_kind==='basement').length,0);
+    await exec(`reset role; set role authenticated; select set_config('request.jwt.claim.sub','${organiser}',false);`);
+    const remaining=board.pairs.filter(p=>!qualified.includes(p.id)).map(p=>p.id);
+    await assert.rejects(query('select public.set_basement_draw($1,$2)',[tournament,[qualified[0],remaining[0]]]),/outside the playoffs/);
+    await query('select public.set_basement_draw($1,$2)',[tournament,remaining.slice(0,4)]);
+    await query('select public.set_basement_draw($1,$2)',[tournament,remaining]);
+    await exec("reset role; select set_config('request.jwt.claim.sub','',false); set role service_role;");
+    board=await control('board');
     assert.equal(board.matches.filter(m=>m.bracket_kind==='basement').length,7);
     for(const kind of ['playoffs','basement']){
       const [first,second]=board.matches.filter(m=>m.bracket_kind===kind&&m.round===1);
